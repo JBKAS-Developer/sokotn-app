@@ -12,11 +12,8 @@ Plateforme e-commerce conçue pour le marché local avec une interface orientée
 - **Chatbot vendeur :** réponses automatiques aux questions fréquentes des acheteurs à la place de la boutique.
 - **Espace vendeur :** création de compte boutique, publication/gestion des produits (avec délai de livraison) et demande de badge bleu.
 
-## Organisation de l'équipe (4 membres)
-- **Membre 1 (Lead Front-end & UI/UX) :** structure de l'interface, identité visuelle verte, catalogue, fiche produit, badge bleu et relecture front-end (`feat/frontend-core`).
-- **Membre 2 (Panier, Localisation & Paiement) :** panier, localisation de livraison à domicile et intégration Getapay (`feat/checkout-getapay`).
-- **Membre 3 (Espace Vendeur & Certification) :** comptes vendeurs, publication des produits/délais et certification (`feat/vendor-dashboard`).
-- **Membre 4 (Back-end, IA & Chatbot) :** services/API, assistant IA acheteur et chatbot automatique des boutiques (`feat/backend-ai-chat`).
+## Organisation de l'équipe
+À préciser par le Lead tech.
 
 ## Workflow Git & GitHub
 1. Toujours récupérer les nouveautés de `main` avant de coder (`git checkout main` puis `git pull origin main`).
