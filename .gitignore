@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.idea/
+.DS_Store
+android/.gradle/
+android/build/
+android/app/build/
