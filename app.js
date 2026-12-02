@@ -1,23 +1,4 @@
 import { CATEGORIES, CONFIG, OPERATORS, PRODUCTS, QUARTIERS, SHOPS } from './data.js';
-import { icon as faIcon } from '@fortawesome/fontawesome-svg-core';
-import {
-  faBolt,
-  faBookmark,
-  faCartShopping,
-  faCheck,
-  faChevronLeft,
-  faClock,
-  faComments,
-  faLocationDot,
-  faMagnifyingGlass,
-  faMinus,
-  faPaperPlane,
-  faPlus,
-  faTrash,
-  faTruckFast,
-  faWandMagicSparkles,
-  faXmark
-} from '@fortawesome/free-solid-svg-icons';
 
 /* =====================================================================
    SokoTN — app.js  (logique de l'application, sans dépendance)
@@ -46,28 +27,24 @@ const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLow
 const money = n => new Intl.NumberFormat(CONFIG.locale).format(Math.round(n)) + ' ' + CONFIG.currency;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const ICONS = {
-  search: faMagnifyingGlass,
-  bolt: faBolt,
-  clock: faClock,
-  gps: faLocationDot,
-  chat: faComments,
-  sparkle: faWandMagicSparkles,
-  x: faXmark,
-  trash: faTrash,
-  plus: faPlus,
-  minus: faMinus,
-  send: faPaperPlane,
-  back: faChevronLeft,
-  check: faCheck,
-  truck: faTruckFast,
-  cart: faCartShopping,
-  bookmark: faBookmark
+const ICON_PATHS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  gps: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  send: '<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  truck: '<path d="M1 6h13v10H1zM14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/>'
 };
-const ico = (name, size = 18) => faIcon(ICONS[name], {
-  attributes: { class: 'ico', 'aria-hidden': 'true' },
-  styles: { width: `${size}px`, height: `${size}px` }
-}).html.join('');
+const ico = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 
 const VERIFIED_SVG = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 1.8l2.6 1.9 3.2-.2 1.1 3 2.7 1.8-1 3.1 1 3.1-2.7 1.8-1.1 3-3.2-.2L12 22.2l-2.6-1.9-3.2.2-1.1-3-2.7-1.8 1-3.1-1-3.1 2.7-1.8 1.1-3 3.2.2z"/><path d="m8.2 12.2 2.6 2.6 5-5.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const verifiedBadge = (label = 'Boutique certifiée') =>
@@ -88,8 +65,6 @@ const STORE_KEY = 'sokotn_v1';
 const state = {
   products: [],
   cart: [],                 // [{ id, qty }]
-  saved: [],
-  user: null,
   myShop: null,             // boutique créée dans l'Espace Vendeur
   filters: { cat: 'all', q: '', sameDay: false, sort: 'default' },
   step: 'cart',             // 'cart' | 'delivery' | 'payment'
@@ -116,9 +91,7 @@ function loadState() {
   const mine = Array.isArray(saved.userProducts) ? saved.userProducts : [];
   state.products = [...mine, ...PRODUCTS.map(p => ({ ...p }))];
   state.cart = Array.isArray(saved.cart) ? saved.cart.filter(i => getProduct(i.id)) : [];
-  state.saved = Array.isArray(saved.saved) ? saved.saved.filter(id => getProduct(id)) : [];
   state.myShop = saved.myShop || null;
-  try { state.user = JSON.parse(localStorage.getItem('sokotn_session') || 'null'); } catch { state.user = null; }
   if (saved.delivery) Object.assign(state.delivery, saved.delivery, { gpsStatus: saved.delivery.gps ? 'done' : 'idle' });
   if (!state.myShop) state.products = state.products.filter(p => p.shopId !== 'mine');
 }
@@ -127,7 +100,6 @@ function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       cart: state.cart,
-      saved: state.saved,
       myShop: state.myShop,
       userProducts: state.products.filter(p => p.shopId === 'mine'),
       delivery: { ...state.delivery, gpsStatus: undefined }
@@ -139,21 +111,14 @@ function save() {
   }
 }
 
-const UNSPLASH_PHOTOS = {
-  food: ['photo-1542838132-92c53300491e', 'photo-1498837167922-ddd27525d352', 'photo-1547592180-85f173990554'],
-  clothes: ['photo-1483985988355-763728e1935b', 'photo-1485230895905-ec40ba36b9bc', 'photo-1515886657613-9f3515b0c78f'],
-  phones: ['photo-1511707171634-5f897ff02aa9', 'photo-1598327105666-5b89351aff97', 'photo-1592899677977-9c10ca588bbd'],
-  computers: ['photo-1496181133206-80ce9b88a853', 'photo-1498050108023-c5249f4df085', 'photo-1517336714731-489689fd1ca8'],
-  accessories: ['photo-1505740420928-5e560c06d30e', 'photo-1503602642458-232111445657', 'photo-1523275335684-37898b6baf30'],
-  hardware: ['photo-1504148455328-c376907d081c', 'photo-1581147036324-c1c89c2c8b5c', 'photo-1530124566582-a618bc2615dc']
-};
-const unsplashImage = (category, index = 0, width = 960) => {
-  const photos = UNSPLASH_PHOTOS[category] || UNSPLASH_PHOTOS.accessories;
-  return `https://images.unsplash.com/${photos[index % photos.length]}?auto=format&fit=crop&w=${width}&q=82`;
-};
-const galleryOf = p => p.image
-  ? [p.image]
-  : (Array.isArray(p.images) && p.images.length ? p.images : [unsplashImage(p.cat, Number.parseInt(String(p.id).replace(/\D/g, ''), 10) || 0)]);
+/* ---------- Images (génération d'images de remplacement) ---------- */
+function placeholder(p, i = 0) {
+  const h = [p.hue, (p.hue + 35) % 360, (p.hue + 300) % 360][i % 3];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},70%,93%)"/><stop offset="1" stop-color="hsl(${h},60%,78%)"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><text x="200" y="${i === 1 ? 190 : 175}" font-size="${i === 1 ? 150 : 110}" text-anchor="middle">${p.emoji || '📦'}</text></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+// Pour utiliser de vraies photos : ajoutez  images: ['img/a.jpg','img/b.jpg']  dans le produit (data.js).
+const galleryOf = p => p.image ? [p.image] : (Array.isArray(p.images) && p.images.length ? p.images : [0, 1, 2].map(i => placeholder(p, i)));
 
 /* ---------- Livraison ---------- */
 const delayText = p => {
@@ -173,9 +138,6 @@ function parseRoute() {
   if (name === 'produit') return { name: 'product', arg };
   if (name === 'panier') return { name: 'cart', arg };
   if (name === 'vendeur') return { name: 'seller', arg };
-  if (name === 'enregistres') return { name: 'saved', arg };
-  if (name === 'notifications') return { name: 'notifications', arg };
-  if (name === 'compte') return { name: 'account', arg };
   return { name: 'home', arg };
 }
 function go(hash) {
@@ -188,10 +150,7 @@ function render() {
   let html = '';
   if (r.name === 'product') html = viewProduct(r.arg);
   else if (r.name === 'cart') html = viewCart();
-  else if (r.name === 'seller') html = state.user?.role === 'seller' ? viewSeller() : viewSellerAccess();
-  else if (r.name === 'saved') html = viewSaved();
-  else if (r.name === 'notifications') html = viewNotifications();
-  else if (r.name === 'account') html = viewAccount();
+  else if (r.name === 'seller') html = viewSeller();
   else html = viewHome();
   app.innerHTML = html;
   if (r.name === 'home') renderGrid();
@@ -208,130 +167,27 @@ function updateCartCount(bump = false) {
   if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 }
 
-function viewSaved() {
-  const products = state.saved.map(getProduct).filter(Boolean);
-  return `<div class="container">
-    <h1 class="page-title">Produits enregistrés</h1>
-    <p class="muted">Retrouvez ici les articles que vous souhaitez garder de côté.</p>
-    ${products.length ? `<div class="grid">${products.map(productCard).join('')}</div>` : `<div class="empty"><div class="empty-icon">${ico('check', 26)}</div><h3>Aucun produit enregistré</h3><p>Utilisez le bouton marque-page sur un produit pour le retrouver ici.</p><a class="btn btn-primary" href="#/">Explorer les produits</a></div>`}
-  </div>`;
-}
-
-function viewNotifications() {
-  return `<div class="container">
-    <h1 class="page-title">Notifications</h1>
-    <section class="panel notification-card">
-      <div class="notification-icon">${ico('truck', 20)}</div>
-      <div><h2>Suivez vos commandes ici</h2><p class="muted">Les mises à jour de livraison et les messages des boutiques apparaîtront dans cette section.</p></div>
-    </section>
-  </div>`;
-}
-
-function viewAccount() {
-  if (state.user) {
-    const roleLabel = state.user.role === 'seller' ? 'Vendeur' : 'Client';
-    return `<div class="container account-page">
-      <h1 class="page-title">Mon compte</h1>
-      <section class="panel account-profile">
-        <div class="account-avatar">${ico('check', 22)}</div>
-        <div class="account-details"><span class="eyebrow">COMPTE ${roleLabel.toUpperCase()}</span><h2>${esc(state.user.name)}</h2><p class="muted">${esc(state.user.email)}</p><p class="muted">${esc(state.user.phone || '')}</p></div>
-        <form data-form="logout"><button class="btn btn-outline" type="submit">Se déconnecter</button></form>
-      </section>
-      <p class="local-account-note">Votre compte de démonstration et ses données sont enregistrés sur cet appareil.</p>
-      ${state.user.role === 'seller' ? '<a class="btn btn-primary" href="#/vendeur">Ouvrir mon espace vendeur</a>' : ''}
-      ${state.user.role === 'client' ? '<button class="btn btn-outline" data-action="upgrade-seller">Activer mon espace vendeur</button>' : ''}
-    </div>`;
-  }
-
-  const registeredEmail = (() => {
-    try { return JSON.parse(localStorage.getItem('sokotn_accounts') || '[]')[0]?.email || ''; } catch { return ''; }
-  })();
-  return `<div class="container account-page">
-    <div class="account-intro"><span class="eyebrow">BIENVENUE SUR SOKOTN</span><h1>Votre marché, à votre rythme.</h1><p class="muted">Créez un compte client pour acheter ou vendeur pour présenter votre boutique.</p></div>
-    ${registeredEmail ? `<section class="panel account-login-panel"><h2>Vous avez déjà un compte sur cet appareil ?</h2><form data-form="account-login" class="form-stack">
-      <div class="field"><label for="login-email">Adresse e-mail</label><input id="login-email" type="email" name="email" value="${esc(registeredEmail)}" autocomplete="email" required></div>
-      <div class="field"><label for="login-password">Mot de passe</label><input id="login-password" type="password" name="password" autocomplete="current-password" required></div>
-      <button class="btn btn-primary btn-block" type="submit">Se connecter</button>
-    </form></section>` : ''}
-    <section class="panel account-register-panel">
-      <h2>Créer votre compte</h2>
-      <form data-form="account-register" class="form-stack">
-        <div class="field"><label for="account-name">Nom complet</label><input id="account-name" name="name" autocomplete="name" required minlength="2" placeholder="Ex. Amina Kalala"></div>
-        <div class="row-2">
-          <div class="field"><label for="account-email">Adresse e-mail</label><input id="account-email" type="email" name="email" autocomplete="email" required placeholder="vous@exemple.com"></div>
-          <div class="field"><label for="account-phone">Téléphone</label><input id="account-phone" type="tel" name="phone" autocomplete="tel" required placeholder="+243 …"></div>
-        </div>
-        <div class="field"><label for="account-role">Je souhaite créer un compte</label><select class="select" id="account-role" name="role" required><option value="client">Client — acheter sur SokoTN</option><option value="seller">Vendeur — proposer mes produits</option></select></div>
-        <div class="field"><label for="account-password">Mot de passe</label><input id="account-password" type="password" name="password" autocomplete="new-password" required minlength="8" placeholder="8 caractères minimum"></div>
-        <p class="local-account-note">Version de démonstration : le compte est stocké sur cet appareil. Aucun mot de passe n’est enregistré en clair.</p>
-        <button class="btn btn-primary btn-block" type="submit">Créer mon compte</button>
-      </form>
-    </section>
-  </div>`;
-}
-
-function viewSellerAccess() {
-  return `<div class="container">
-    <div class="empty seller-access">
-      <div class="empty-icon">${ico('cart', 26)}</div>
-      <span class="eyebrow">ESPACE VENDEUR</span>
-      <h1>Vendez sur SokoTN</h1>
-      <p>Connectez-vous ou créez un compte vendeur pour publier des produits et gérer votre boutique.</p>
-      <a class="btn btn-primary" href="#/compte">Se connecter ou créer un compte</a>
-    </div>
-  </div>`;
-}
-
 /* ---------------------------------------------------------------------
    4a. VUE : ACCUEIL & CATALOGUE
    --------------------------------------------------------------------- */
 function viewHome() {
   const f = state.filters;
-  const services = [
-    { title: 'Services', category: 'health', image: 'photo-1521737711867-e3b97375f902', icon: 'check' },
-    { title: 'Automobile', category: 'automotive', image: 'photo-1492144534655-ae79c964c9d7', icon: 'truck' },
-    { title: 'Livraison', category: 'delivery', image: 'photo-1566576912321-d58ddd7a6088', icon: 'truck' },
-    { title: 'Taxi', category: 'taxi', image: 'photo-1511919884226-fd3cad34687c', icon: 'gps' }
-  ];
-  const popular = state.products.slice(0, 4);
-  const affordable = [...state.products].sort((a, b) => a.price - b.price).slice(0, 4);
   return `
-  <section class="hero"><div class="container hero-layout">
-    <div class="hero-copy">
-      <span class="hero-kicker">${ico('check', 14)} LE MARCHÉ LOCAL, EN UN CLIC</span>
-      <h1>Tout près de vous.<br><span>Tout ce qu’il vous faut.</span></h1>
-      <p>Découvrez les produits et les boutiques de votre quartier, commandez en toute simplicité.</p>
-      <div class="hero-points">
-        <span>${ico('bolt', 15)} Livraison rapide</span>
-        <span>${VERIFIED_SVG.replace('currentColor', '#fff').replace('stroke="#fff"', 'stroke="#1D4ED8"')} Boutiques vérifiées</span>
-        <span>${ico('truck', 15)} Paiement mobile</span>
-      </div>
+  <section class="hero"><div class="container">
+    <h1>Le marché près de chez vous, livré chez vous.</h1>
+    <p>Alimentation, mode, téléphones, ordinateurs et outils : achetez auprès de boutiques locales et payez par Mobile Money.</p>
+    <div class="hero-points">
+      <span>${ico('bolt', 15)} Livraison le jour même</span>
+      <span>${VERIFIED_SVG.replace('currentColor', '#fff').replace('stroke="#fff"', 'stroke="#15803D"')} Boutiques certifiées</span>
+      <span>${ico('truck', 15)} Paiement Getapay</span>
     </div>
-    <img class="hero-image" src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1100&q=85" alt="Produits frais sur un étal de marché" fetchpriority="high">
   </div></section>
 
   <div class="container">
     <div class="chips" role="tablist" aria-label="Catégories">
       <button class="chip ${f.cat === 'all' ? 'active' : ''}" data-action="set-cat" data-cat="all">Tout</button>
-      ${CATEGORIES.map(c => `<button class="chip ${f.cat === c.id ? 'active' : ''}" data-action="set-cat" data-cat="${c.id}">${esc(c.short)}</button>`).join('')}
+      ${CATEGORIES.map(c => `<button class="chip ${f.cat === c.id ? 'active' : ''}" data-action="set-cat" data-cat="${c.id}"><span aria-hidden="true">${c.emoji}</span> ${esc(c.short)}</button>`).join('')}
     </div>
-    <section class="service-section" aria-labelledby="service-heading">
-      <div class="section-heading"><div><span class="eyebrow">BIEN PLUS QU’UN MARCHÉ</span><h2 id="service-heading">Explorez nos services</h2></div></div>
-      <div class="service-grid">${services.map(service => `<button class="service-card" type="button" data-action="service-filter" data-service="${service.category}">
-        <img src="https://images.unsplash.com/${service.image}?auto=format&fit=crop&w=700&q=80" alt="" loading="lazy">
-        <span class="service-shade"></span><span class="service-icon">${ico(service.icon, 18)}</span><span class="service-title">${service.title}</span>${ico('back', 16)}
-      </button>`).join('')}</div>
-    </section>
-    <section class="product-section">
-      <div class="section-heading"><div><span class="eyebrow">SÉLECTION SOKOTN</span><h2>Produits populaires</h2></div><button class="text-link" data-action="set-cat" data-cat="all">Tout explorer ${ico('back', 14)}</button></div>
-      <div class="grid">${popular.map(productCard).join('')}</div>
-    </section>
-    <section class="product-section">
-      <div class="section-heading"><div><span class="eyebrow">PETITS PRIX, BONS TROUVAILLES</span><h2>Les prix les plus doux</h2></div><button class="text-link" data-action="sort-cheapest">Voir tout ${ico('back', 14)}</button></div>
-      <div class="grid">${affordable.map(productCard).join('')}</div>
-    </section>
-    <section class="product-section catalogue-section" id="catalogue">
-      <div class="section-heading"><div><span class="eyebrow">LE CATALOGUE</span><h2>Explorez les produits</h2></div></div>
     <div class="toolbar">
       <button class="toggle" data-action="toggle-sameday" aria-pressed="${f.sameDay}">${ico('bolt', 15)} Livrable aujourd'hui</button>
       <select class="select" data-change="sort" aria-label="Trier">
@@ -343,7 +199,6 @@ function viewHome() {
       <span class="count" id="count"></span>
     </div>
     <div class="grid" id="grid"></div>
-    </section>
   </div>`;
 }
 
@@ -371,7 +226,7 @@ function renderGrid() {
   $('#count').textContent = `${list.length} produit${list.length > 1 ? 's' : ''}`;
   grid.innerHTML = list.length ? list.map(productCard).join('') : `
     <div class="empty" style="grid-column:1/-1">
-      <div class="empty-icon">${ico('search', 24)}</div><h3>Aucun produit trouvé</h3>
+      <div class="ico-big">🔍</div><h3>Aucun produit trouvé</h3>
       <p>Essayez un autre mot-clé, retirez le filtre « Livrable aujourd'hui » ou changez de catégorie.</p>
       <button class="btn btn-outline" data-action="reset-filters">Réinitialiser les filtres</button>
     </div>`;
@@ -379,10 +234,9 @@ function renderGrid() {
 
 function productCard(p) {
   const shop = shopOf(p);
-  const isSaved = state.saved.includes(p.id);
   return `
   <article class="card" data-action="open-product" data-id="${p.id}" tabindex="0" role="link" aria-label="${esc(p.name)}">
-    <div class="card-img"><img src="${galleryOf(p)[0]}" alt="${esc(p.name)}" loading="lazy">${deliveryBadge(p)}<button class="save-product${isSaved ? ' is-saved' : ''}" data-action="toggle-saved" data-id="${p.id}" aria-label="${isSaved ? 'Retirer des produits enregistrés' : 'Enregistrer ce produit'}" aria-pressed="${isSaved}">${ico('bookmark', 15)}</button></div>
+    <div class="card-img"><img src="${galleryOf(p)[0]}" alt="${esc(p.name)}" loading="lazy">${deliveryBadge(p)}</div>
     <div class="card-body">
       <p class="card-shop">${esc(shop.name)} ${isCertified(shop) ? verifiedBadge() : ''}</p>
       <h3 class="card-title">${esc(p.name)}</h3>
@@ -416,7 +270,7 @@ function viewProduct(id) {
 
       <div class="product-info">
         <div>
-          <span class="badge badge-soft">${esc(cat.label)}</span>
+          <span class="badge badge-soft">${cat.emoji} ${esc(cat.label)}</span>
           <h1>${esc(p.name)}</h1>
           <div class="price big">${money(p.price)}</div>
         </div>
@@ -491,7 +345,7 @@ function viewCart() {
   if (state.pay.stage === 'success') return viewSuccess();
   const t = cartTotals();
   if (!t.lines.length) {
-    return `<div class="container"><div class="empty" style="margin-top:24px"><div class="empty-icon">${ico('cart', 26)}</div><h3>Votre panier est vide</h3><p>Ajoutez des produits pour passer commande.</p><a class="btn btn-primary" href="#/">Voir le catalogue</a></div></div>`;
+    return `<div class="container"><div class="empty" style="margin-top:24px"><div class="ico-big">🛒</div><h3>Votre panier est vide</h3><p>Ajoutez des produits pour passer commande.</p><a class="btn btn-primary" href="#/">Voir le catalogue</a></div></div>`;
   }
   const steps = ['cart', 'delivery', 'payment'], idx = steps.indexOf(state.step);
   const stepper = `<div class="stepper">${['1. Panier', '2. Livraison', '3. Paiement'].map((l, i) => `<div class="step ${i === idx ? 'active' : i < idx ? 'done' : ''}">${l}</div>`).join('')}</div>`;
@@ -777,7 +631,7 @@ function certBadgeStatus(s) {
 
 function sellerProducts() {
   const mine = state.products.filter(p => p.shopId === 'mine');
-  if (!mine.length) return `<div class="empty"><div class="empty-icon">${ico('check', 26)}</div><h3>Aucun produit publié</h3><p>Publiez votre premier produit : il apparaîtra tout de suite dans le catalogue.</p><button class="btn btn-primary" data-action="seller-tab" data-tab="publish">Publier un produit</button></div>`;
+  if (!mine.length) return `<div class="empty"><div class="ico-big">📦</div><h3>Aucun produit publié</h3><p>Publiez votre premier produit : il apparaîtra tout de suite dans le catalogue.</p><button class="btn btn-primary" data-action="seller-tab" data-tab="publish">Publier un produit</button></div>`;
   return `<div class="panel">${mine.map(p => `
     <div class="my-product">
       <img src="${galleryOf(p)[0]}" alt="">
@@ -1097,17 +951,6 @@ function chatReply(shop, p, raw) {
   return 'Je n\'ai pas bien compris, mais je peux vous renseigner sur la disponibilité, la livraison, le prix, la garantie ou le paiement. Utilisez les questions rapides ci-dessous, ou je transmets votre message au vendeur.';
 }
 
-async function passwordDigest(password, saltBase64) {
-  const salt = Uint8Array.from(atob(saltBase64), character => character.charCodeAt(0));
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' },
-    key,
-    256
-  );
-  return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 /* ---------------------------------------------------------------------
    8. ACTIONS, FORMULAIRES & DÉMARRAGE
    --------------------------------------------------------------------- */
@@ -1129,57 +972,6 @@ const actions = {
     $$('.thumb').forEach(t => t.classList.toggle('active', t === el));
   },
   'set-cat': el => { state.filters.cat = el.dataset.cat; render(); },
-  'set-search': el => {
-    state.filters.cat = el.dataset.cat || 'all';
-    state.filters.q = el.dataset.query || '';
-    $('#search-input').value = state.filters.q;
-    go('#/');
-  },
-  'service-filter': el => {
-    const filter = el.dataset.service;
-    if (filter === 'automotive' || filter === 'health' || filter === 'taxi') {
-      toast('Les annonces de cette rubrique seront bientôt disponibles.');
-      return;
-    }
-    state.filters.cat = filter === 'construction' ? 'hardware' : filter === 'clothing' ? 'clothes' : 'all';
-    state.filters.q = '';
-    state.filters.sameDay = filter === 'delivery';
-    $('#search-input').value = '';
-    go('#/');
-    setTimeout(() => document.querySelector('#catalogue')?.scrollIntoView({ behavior: 'smooth' }), 0);
-  },
-  'sort-cheapest': () => {
-    state.filters.cat = 'all';
-    state.filters.q = '';
-    state.filters.sort = 'asc';
-    $('#search-input').value = '';
-    go('#/');
-    setTimeout(() => document.querySelector('#catalogue')?.scrollIntoView({ behavior: 'smooth' }), 0);
-  },
-  'toggle-saved': el => {
-    const exists = state.saved.includes(el.dataset.id);
-    state.saved = exists ? state.saved.filter(id => id !== el.dataset.id) : [...state.saved, el.dataset.id];
-    save();
-    render();
-    toast(exists ? 'Produit retiré de vos enregistrements.' : 'Produit ajouté à vos enregistrements.');
-  },
-  'upgrade-seller': () => {
-    if (!state.user || state.user.role !== 'client') return;
-    state.user = { ...state.user, role: 'seller' };
-    localStorage.setItem('sokotn_session', JSON.stringify(state.user));
-    if (!state.myShop) {
-      state.myShop = {
-        id: 'mine', name: state.user.name, phone: state.user.phone, category: 'general',
-        location: 'Lubumbashi', certStatus: 'none', hours: 'Lun–Sam, 8 h – 18 h',
-        negotiation: 'Contactez le vendeur pour négocier.',
-        warranty: 'Contactez le vendeur pour les conditions de retour.'
-      };
-      save();
-    }
-    window.dispatchEvent(new CustomEvent('sokotn:account', { detail: state.user }));
-    go('#/vendeur');
-    toast('Votre espace vendeur est activé.');
-  },
   'toggle-sameday': () => { state.filters.sameDay = !state.filters.sameDay; render(); },
   'reset-filters': () => { state.filters = { cat: 'all', q: '', sameDay: false, sort: 'default' }; $('#search-input').value = ''; render(); },
   'cart-qty': el => {
@@ -1221,9 +1013,8 @@ const actions = {
 let started = false;
 
 function startSokoTN() {
-  if (started || window.sokoTNStarted) return;
+  if (started) return;
   started = true;
-  window.sokoTNStarted = true;
 
 document.addEventListener('click', e => {
   if (!e.target.closest('.verified')) $$('.verified.open').forEach(v => v.classList.remove('open'));
@@ -1272,77 +1063,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const kind = form.dataset.form, fd = new FormData(form);
 
-  if (kind === 'account-register') {
-    const email = String(fd.get('email')).trim().toLowerCase();
-    const password = String(fd.get('password'));
-    const role = String(fd.get('role'));
-    try {
-      const accounts = JSON.parse(localStorage.getItem('sokotn_accounts') || '[]');
-      if (accounts.some(account => account.email === email)) {
-        toast('Un compte existe déjà pour cette adresse e-mail.');
-        return;
-      }
-      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
-      const salt = btoa(String.fromCharCode(...saltBytes));
-      const profile = {
-        id: `u${Date.now()}`,
-        name: String(fd.get('name')).trim(),
-        email,
-        phone: String(fd.get('phone')).trim(),
-        role
-      };
-      const record = { ...profile, salt, passwordHash: await passwordDigest(password, salt) };
-      localStorage.setItem('sokotn_accounts', JSON.stringify([...accounts, record]));
-      localStorage.setItem('sokotn_session', JSON.stringify(profile));
-      state.user = profile;
-      if (role === 'seller' && !state.myShop) {
-        state.myShop = {
-          id: 'mine', name: profile.name, phone: profile.phone, category: 'general',
-          location: 'Lubumbashi', certStatus: 'none', hours: 'Lun–Sam, 8 h – 18 h',
-          negotiation: 'Contactez le vendeur pour négocier.',
-          warranty: 'Contactez le vendeur pour les conditions de retour.'
-        };
-        save();
-      }
-      window.dispatchEvent(new CustomEvent('sokotn:account', { detail: profile }));
-      toast('Votre compte a été créé.');
-      go(role === 'seller' ? '#/vendeur' : '#/');
-    } catch (error) {
-      console.error('Échec de la création du compte local.', error);
-      toast('Impossible de créer le compte sur cet appareil. Vérifiez le stockage du navigateur.');
-    }
-  }
-
-  else if (kind === 'account-login') {
-    try {
-      const email = String(fd.get('email')).trim().toLowerCase();
-      const accounts = JSON.parse(localStorage.getItem('sokotn_accounts') || '[]');
-      const record = accounts.find(account => account.email === email);
-      if (!record || await passwordDigest(String(fd.get('password')), record.salt) !== record.passwordHash) {
-        toast('Adresse e-mail ou mot de passe incorrect.');
-        return;
-      }
-      const { id, name, phone, role } = record;
-      state.user = { id, name, email, phone, role };
-      localStorage.setItem('sokotn_session', JSON.stringify(state.user));
-      window.dispatchEvent(new CustomEvent('sokotn:account', { detail: state.user }));
-      toast('Vous êtes connecté.');
-      go(role === 'seller' ? '#/vendeur' : '#/');
-    } catch (error) {
-      console.error('Échec de la connexion au compte local.', error);
-      toast('Impossible de se connecter sur cet appareil. Vérifiez le stockage du navigateur.');
-    }
-  }
-
-  else if (kind === 'logout') {
-    localStorage.removeItem('sokotn_session');
-    state.user = null;
-    window.dispatchEvent(new CustomEvent('sokotn:account', { detail: null }));
-    render();
-    toast('Vous êtes déconnecté.');
-  }
-
-  else if (kind === 'delivery') { save(); state.step = 'payment'; render(); window.scrollTo(0, 0); }
+  if (kind === 'delivery') { save(); state.step = 'payment'; render(); window.scrollTo(0, 0); }
 
   else if (kind === 'ai') { const v = fd.get('text'); form.reset(); aiSend(String(v)); }
   else if (kind === 'chat') { const v = fd.get('text'); form.reset(); chatSend(String(v)); }
@@ -1366,7 +1087,7 @@ document.addEventListener('submit', async e => {
     const p = {
       id: 'u' + Date.now(), name: String(fd.get('name')).trim(), cat: cat.id,
       price: Math.max(1, parseInt(fd.get('price'), 10) || 1), stock: Math.max(1, parseInt(fd.get('stock'), 10) || 1),
-      shopId: 'mine', hue: cat.hue, desc: String(fd.get('desc')).trim(),
+      shopId: 'mine', emoji: cat.emoji, hue: cat.hue, desc: String(fd.get('desc')).trim(),
       delivery: custom ? { sameDay: false, min, max } : { sameDay: true }
     };
     if (image) p.image = image;
@@ -1393,6 +1114,6 @@ window.addEventListener('hashchange', render);
   render();
 }
 
-window.startSokoTN ??= startSokoTN;
+window.startSokoTN = startSokoTN;
 
 })();
