@@ -44,25 +44,25 @@ export const CATEGORIES = [
    certified: true  => badge bleu "Boutique certifiée"
    negotiation / warranty / hours : utilisés par le chatbot de la boutique */
 export const SHOPS = [
-  { id: 's1', name: 'Marché Kenya Frais', phone: '+243 99 000 0001', location: 'Kenya, Lubumbashi', certified: true,
+  { id: 's1', name: 'Marché de Virunga', phone: '+243 970 000 001', location: 'Virunga, Goma', certified: true,
     hours: 'Lun–Sam, 7 h – 19 h', negotiation: 'Prix fixe, mais une remise est possible à partir de 5 unités.',
     warranty: 'Produits frais : remplacement immédiat si un article est abîmé à la livraison.' },
-  { id: 's2', name: 'Mama Kapinga Pâtisserie', phone: '+243 99 000 0002', location: 'Bel-Air, Lubumbashi', certified: false,
+  { id: 's2', name: 'Mama Kapinga Pâtisserie', phone: '+243 970 000 002', location: 'Himbi, Goma', certified: false,
     hours: 'Tous les jours, 6 h – 18 h', negotiation: 'Prix fixe. Tarif spécial pour les commandes d’événements (nous consulter).',
     warranty: 'Fait le jour même, remplacement si un problème est signalé dans l’heure.' },
-  { id: 's3', name: 'Mode Katanga', phone: '+243 99 000 0003', location: 'Centre-ville, Lubumbashi', certified: true,
+  { id: 's3', name: 'Mode Kivu', phone: '+243 970 000 003', location: 'Centre-ville, Goma', certified: true,
     hours: 'Lun–Sam, 8 h – 18 h 30', negotiation: 'Petite remise possible dès 2 articles achetés ensemble.',
     warranty: 'Échange possible sous 3 jours si la taille ne convient pas (article non porté).' },
-  { id: 's4', name: 'TechZone Lubumbashi', phone: '+243 99 000 0004', location: 'Centre-ville, Lubumbashi', certified: true,
+  { id: 's4', name: 'TechZone Goma', phone: '+243 970 000 004', location: 'Himbi, Goma', certified: true,
     hours: 'Lun–Sam, 8 h – 19 h', negotiation: 'Prix fixe sur les produits neufs. Offre possible sur les produits reconditionnés.',
     warranty: 'Garantie 6 mois sur les téléphones et ordinateurs, facture fournie.' },
-  { id: 's5', name: 'Congo Digital Store', phone: '+243 99 000 0005', location: 'Golf Météo, Lubumbashi', certified: false,
+  { id: 's5', name: 'Congo Digital Store', phone: '+243 970 000 005', location: 'Katindo, Goma', certified: false,
     hours: 'Lun–Sam, 9 h – 18 h', negotiation: 'Le prix est légèrement négociable en cas de paiement immédiat.',
     warranty: 'Garantie 1 mois sur les appareils.' },
-  { id: 's6', name: 'Quincaillerie Le Bâtisseur', phone: '+243 99 000 0006', location: 'Kamalondo, Lubumbashi', certified: true,
+  { id: 's6', name: 'Quincaillerie Le Bâtisseur', phone: '+243 970 000 006', location: 'Ndosho, Goma', certified: true,
     hours: 'Lun–Sam, 7 h 30 – 17 h 30', negotiation: 'Remise possible pour les achats en gros (dès 3 pièces).',
     warranty: 'Garantie 3 mois sur l’outillage électrique.' },
-  { id: 's7', name: 'Accessoires Plus Golf', phone: '+243 99 000 0007', location: 'Golf Météo, Lubumbashi', certified: false,
+  { id: 's7', name: 'Accessoires Plus', phone: '+243 970 000 007', location: 'Birere, Goma', certified: false,
     hours: 'Lun–Dim, 9 h – 20 h', negotiation: 'Prix négociable à partir de 2 articles.',
     warranty: 'Échange sous 7 jours en cas de défaut.' }
 ];
@@ -213,13 +213,5 @@ export const OPERATORS = [
 
 /* ---------- Quartiers (positions approximatives, pour la démo) ---------- */
 export const QUARTIERS = [
-  { name: 'Centre-ville', lat: -11.6647, lng: 27.4794 },
-  { name: 'Golf Météo',   lat: -11.6560, lng: 27.4980 },
-  { name: 'Bel-Air',      lat: -11.6790, lng: 27.4900 },
-  { name: 'Kenya',        lat: -11.6420, lng: 27.4880 },
-  { name: 'Kamalondo',    lat: -11.6700, lng: 27.4620 },
-  { name: 'Kampemba',     lat: -11.6860, lng: 27.4720 },
-  { name: 'Katuba',       lat: -11.7000, lng: 27.4560 },
-  { name: 'Ruashi',       lat: -11.6240, lng: 27.5100 },
-  { name: 'Makomeno',     lat: -11.6350, lng: 27.4690 }
+  { name: 'Goma', lat: -1.6740, lng: 29.2280 }
 ];
