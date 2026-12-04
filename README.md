@@ -1,16 +1,23 @@
 # SokoTN
 
-Plateforme e-commerce conçue pour le marché local avec une interface orientée mobile-first, des boutiques certifiées (badge bleu), la livraison à domicile avec localisation, le paiement Mobile Money via **Getapay**, un assistant IA d'aide à l'achat et un chatbot automatique pour les boutiques.
+SokoTN est un prototype e-commerce mobile-first pour découvrir les boutiques locales, gérer un catalogue vendeur et parcourir un tunnel de commande de démonstration.
 
-## Fonctionnalités prévues
-- **Catalogue multi-catégories :** alimentation du jour (haricots, tomates, gâteaux, sucre, etc.), vêtements, téléphones, ordinateurs, accessoires téléphones/ordinateurs et outils de quincaillerie.
-- **Délais de livraison clairs :** distinction entre produits livrés le jour même et articles nécessitant un délai estimé.
-- **Boutiques certifiées (badge bleu) :** mise en avant des vendeurs vérifiés et suivi de certification dans l'espace vendeur.
-- **Livraison à domicile et localisation :** saisie d'adresse/repère et option de localisation pour la livraison.
-- **Paiement Mobile Money (Getapay) :** parcours de règlement mobile money intégré au tunnel d'achat.
-- **Assistant IA acheteur :** aide à la recherche, au choix ou à la comparaison de produits.
-- **Chatbot vendeur :** réponses automatiques aux questions fréquentes des acheteurs à la place de la boutique.
-- **Espace vendeur :** création de compte boutique, publication/gestion des produits (avec délai de livraison) et demande de badge bleu.
+## Démonstration actuelle
+- Catalogue multi-catégories, recherche, panier, favoris et profils de démonstration.
+- Espace vendeur avec gestion des produits, stories, commandes et statut KYC.
+- Les données de démonstration sont conservées localement dans le navigateur (`localStorage`) ; elles ne sont pas synchronisées entre appareils.
+- Le paiement Getapay est simulé : aucune transaction réelle n'est effectuée.
+- Les documents KYC ne sont ni téléversés ni conservés ; la vérification, l'authentification et les échanges ne sont pas reliés à un service serveur.
+
+Avant une mise en production, il faudra connecter une API et une base de données, sécuriser l'authentification et le stockage KYC, et intégrer Getapay côté serveur. Les services d'assistant IA et de chatbot restent à intégrer.
+
+## Lancer le projet
+```sh
+npm install
+npm run dev
+```
+
+Créer la version de production avec `npm run build`.
 
 ## Organisation de l'équipe
 À préciser par le Lead tech.
