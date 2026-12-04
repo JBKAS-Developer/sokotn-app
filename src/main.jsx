@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -37,7 +37,8 @@ import {
   faWandMagicSparkles,
   faXmark
 } from '@fortawesome/free-solid-svg-icons';
-import { CATEGORIES, CONFIG, OPERATORS, PRODUCTS, QUARTIERS, SHOPS } from '../data.js';
+import { CATEGORIES, CONFIG, PRODUCTS, QUARTIERS, SHOPS } from '../data.js';
+import { fetchProducts, isSupabaseConfigured, mapProduct, supabase } from './lib/supabase.js';
 import logo from '../LOGO1 SOKO SN.jpg.jpeg';
 import splashLogo from '../LOGO2 SOKO SN.png';
 import '../styles.css';
@@ -83,6 +84,255 @@ const categoryGalleries = {
 const unsplash = (id, width = 900) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
 const imageSource = (source, width = 900) => /^https?:\/\//i.test(source || '') ? source : unsplash(source, width);
+const isDatabaseId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
+
+const productImageSource = (image, width = 900) =>
+  /^(data:|blob:|https?:\/\/)/i.test(image || '') ? image : unsplash(image || categoryImages.services, width);
+
+function getProductImages(product) {
+  const images = Array.isArray(product.images)
+    ? product.images.filter(image => typeof image === 'string' && image.length > 0).slice(0, 2)
+    : [];
+  return images.length ? images : [product.image || categoryImages[product.cat] || categoryImages.services];
+}
+
+async function submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile }) {
+  event.preventDefault();
+  if (!supabase || !profile?.id || !profile.shopId) {
+    setNotice('Connectez-vous avec un compte vendeur pour demander la certification.');
+    return;
+  }
+  const form = new FormData(event.currentTarget);
+  const businessId = String(form.get('businessId') || '').trim();
+  try {
+    const { error } = await supabase.from('certification_requests').insert({
+      shop_id: profile.shopId,
+      business_id: businessId
+    });
+    if (error) throw error;
+    setCertification('review');
+    setProfile(current => ({ ...current, sellerStatus: 'review', shopBusinessId: businessId }));
+    setNotice('Demande de certification envoyée.');
+  } catch (error) {
+    console.error('Impossible de soumettre la demande de certification.', error);
+    setNotice(error.message || 'La demande de certification a échoué.');
+  }
+}
+
+async function publishStory(event, { supabase, profile, databaseProducts, setNotice, readStoryPhoto, imageSource, categoryImages, setStories }) {
+  event.preventDefault();
+  const formElement = event.currentTarget;
+  const form = new FormData(formElement);
+  if (!supabase || !profile?.id || !profile.shopId) {
+    setNotice('Connectez-vous avec un compte vendeur pour publier une story.');
+    return;
+  }
+  const item = databaseProducts.find(product => product.id === form.get('product'));
+  try {
+    const photo = await readStoryPhoto(form.get('photo'));
+    if (!photo && !item) {
+      setNotice('Ajoutez une photo ou choisissez un produit.');
+      return;
+    }
+    let imageUrl = item?.image ? imageSource(item.image) : imageSource(categoryImages.services);
+    if (photo) {
+      const blob = await fetch(photo).then(response => response.blob());
+      const path = `${profile.id}/${crypto.randomUUID()}.jpg`;
+      const { error: uploadError } = await supabase.storage.from('story-images').upload(path, blob, { contentType: 'image/jpeg' });
+      if (uploadError) throw uploadError;
+      imageUrl = supabase.storage.from('story-images').getPublicUrl(path).data.publicUrl;
+    }
+    const { data, error } = await supabase
+      .from('stories')
+      .insert({
+        shop_id: profile.shopId,
+        product_id: item?.id || null,
+        image_url: imageUrl,
+        text: String(form.get('text')).trim() || item?.name || 'Nouveauté du jour'
+      })
+      .select('*, shops!stories_shop_id_fkey(id, name)')
+      .single();
+    if (error) throw error;
+    setStories(current => [{
+      id: data.id,
+      shopId: data.shop_id,
+      shopName: data.shops?.name || profile.shopName || profile.name,
+      image: data.image_url,
+      text: data.text,
+      productId: data.product_id,
+      createdAt: new Date(data.created_at).getTime()
+    }, ...current]);
+    formElement.reset();
+    setNotice('Story publiée dans Supabase.');
+  } catch (error) {
+    console.error('Impossible de publier la story dans Supabase.', error);
+    setNotice(error.message || 'La publication de la story a échoué.');
+  }
+}
+
+async function submitCheckout(event, {
+  orderSubmitting,
+  setNotice,
+  supabase,
+  profile,
+  cartProducts,
+  setDatabaseOrders,
+  setDatabaseNotifications,
+  setOrderSubmitting,
+  checkout,
+  cashOnDelivery,
+  setCheckout,
+  setCart
+}) {
+  event.preventDefault();
+  if (orderSubmitting) return;
+  if (!supabase || !profile?.id) {
+    setNotice('Connectez-vous pour enregistrer votre commande.');
+    return;
+  }
+  if (!cartProducts.length) {
+    setNotice('Votre panier est vide.');
+    return;
+  }
+  if (cartProducts.some(item => !isDatabaseId(item.product.id))) {
+    setNotice('Le panier contient des produits de démonstration non enregistrés dans Supabase.');
+    return;
+  }
+  if (!cashOnDelivery) {
+    setNotice('Le paiement Mobile Money n’est pas encore disponible. Choisissez le paiement cash à la livraison.');
+    return;
+  }
+  setOrderSubmitting(true);
+  try {
+    const { data: orderId, error } = await supabase.rpc('create_order', {
+      p_items: cartProducts.map(item => ({ product_id: item.product.id, quantity: item.qty })),
+      p_recipient_name: checkout.name,
+      p_recipient_phone: checkout.phone,
+      p_neighborhood: checkout.quartier,
+      p_street_address: checkout.address,
+      p_landmark: checkout.landmark,
+      p_payment_method: cashOnDelivery ? 'cash' : 'mobile_money',
+      p_operator: cashOnDelivery ? null : checkout.operator
+    });
+    if (error) throw error;
+    const [orderResult, notificationsResult] = await Promise.all([
+      supabase.from('orders').select('*, order_items!order_items_order_id_fkey(*)').eq('id', orderId).single(),
+      supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(50)
+    ]);
+    if (orderResult.error) {
+      console.error('La commande est enregistrée, mais son résumé est indisponible.', orderResult.error);
+    }
+    setCheckout(current => ({
+      ...current,
+      orderId,
+      paymentStage: cashOnDelivery ? 'cash-confirmed' : 'pending'
+    }));
+    if (orderResult.data) setDatabaseOrders(current => [orderResult.data, ...current.filter(order => order.id !== orderId)]);
+    if (!notificationsResult.error) setDatabaseNotifications(notificationsResult.data);
+    setCart([]);
+    setNotice('Votre commande a été enregistrée dans Supabase.');
+  } catch (error) {
+    console.error('Impossible d’enregistrer la commande dans Supabase.', error);
+    setNotice(error.message || 'La commande n’a pas pu être enregistrée.');
+  } finally {
+    setOrderSubmitting(false);
+  }
+}
+
+function readImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Le fichier image est illisible.'));
+    };
+    reader.onerror = () => reject(reader.error || new Error('Impossible de lire ce fichier image.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function prepareProductImage(file) {
+  const source = await readImageFile(file);
+  const image = new Image();
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error('Impossible de décoder cette image.'));
+    image.src = source;
+  });
+  if (!image.naturalWidth || !image.naturalHeight) throw new Error('Les dimensions de cette image sont invalides.');
+
+  const maxDimension = 1200;
+  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Le traitement des images est indisponible.');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.78);
+}
+
+function ProductStatusStory({ product, isDuplicate, onOpen }) {
+  const images = getProductImages(product);
+  const [imageIndex, setImageIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const shopName = product.shopName || SHOPS.find(shop => shop.id === product.shopId)?.name || 'Boutique locale';
+
+  useEffect(() => {
+    if (images.length < 2 || paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const timer = window.setInterval(() => {
+      setImageIndex(index => (index + 1) % images.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [images.length, paused, product.id]);
+
+  return (
+    <button
+      className="status-item"
+      type="button"
+      role="listitem"
+      tabIndex={isDuplicate ? -1 : undefined}
+      aria-label={`Voir le statut de ${product.name}, ${money(product.price)}${images.length > 1 ? `, ${images.length} photos` : ''}`}
+      onClick={() => onOpen(product)}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      <span className="status-story">
+        <img
+          key={`${product.id}-${imageIndex}`}
+          className="status-story-image"
+          src={productImageSource(images[imageIndex], 400)}
+          alt=""
+          loading="lazy"
+          onError={event => {
+            if (event.currentTarget.dataset.fallback) return;
+            event.currentTarget.dataset.fallback = 'true';
+            event.currentTarget.src = productImageSource(categoryImages[product.cat] || categoryImages.services, 400);
+          }}
+        />
+        <span className="status-story-shade" />
+        <span className="status-story-progress" aria-hidden="true">
+          {images.map((image, index) => (
+            <i className={index === imageIndex ? 'is-active' : index < imageIndex ? 'is-viewed' : ''} key={`${product.id}-${index}`}><span /></i>
+          ))}
+        </span>
+        <span className="status-story-shop">
+          <span className="status-shop-mark">{shopName.charAt(0)}</span>
+          <span>{shopName}</span>
+        </span>
+        <span className="status-story-copy">
+          <span className="status-story-label">À découvrir</span>
+          <span className="status-story-name">{product.name}</span>
+          <span className="status-story-price">{money(product.price)}</span>
+        </span>
+      </span>
+    </button>
+  );
+}
 
 const MENU_CATEGORIES = [
   { id: 'food', label: 'Alimentation', products: ['food'], subcategories: ['Tout voir', 'Huile de palme', 'Boulangerie', 'Fruits et légumes', 'Riz et céréales'] },
@@ -133,6 +383,51 @@ function money(value) {
   return `${new Intl.NumberFormat(CONFIG.locale).format(value)} ${CONFIG.currency}`;
 }
 
+function normalizeSearchText(value) {
+  return String(value || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+async function fetchUserProfile(user) {
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .single();
+  if (error) throw error;
+
+  let shop = null;
+  if (profile.role === 'vendeur') {
+    const result = await supabase.from('shops').select('*').eq('owner_id', user.id).single();
+    if (result.error) throw result.error;
+    shop = result.data;
+  }
+
+  return {
+    id: user.id,
+    name: profile.full_name,
+    email: user.email,
+    type: profile.role,
+    phone: profile.phone,
+    homeAddress: profile.home_address,
+    profilePhoto: profile.avatar_url || '',
+    shopName: shop?.name || '',
+    shopId: shop?.id || '',
+    shopPhone: shop?.phone || '',
+    shopLocation: shop?.location || '',
+    shopAddress: shop?.address || '',
+    shopCategory: shop?.category_id || '',
+    shopDescription: shop?.description || '',
+    shopServices: shop?.services || '',
+    shopBusinessId: shop?.business_id || '',
+    sellerStatus: shop?.certification_status || 'none',
+    shopAI: {
+      enabled: Boolean(shop?.ai_enabled),
+      instructions: shop?.ai_instructions || '',
+      policy: shop?.ai_privacy_policy || ''
+    }
+  };
+}
+
 const USD_RATE = 2400;
 const USD_RATE_DATE = 'Taux fixe SokoTN';
 
@@ -144,6 +439,8 @@ function getRoute() {
 function App() {
   const [route, setRoute] = useState(getRoute);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeSearchBox, setActiveSearchBox] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [expandedCategory, setExpandedCategory] = useState('');
   const [subcategory, setSubcategory] = useState('');
@@ -152,10 +449,31 @@ function App() {
   const [saved, setSaved] = useState(() => readStorage(STORAGE.saved, []));
   const [profile, setProfile] = useState(() => readStorage(STORAGE.profile, null));
   const [customProducts, setCustomProducts] = useState(() => readStorage(STORAGE.customProducts, []));
+  const [databaseProducts, setDatabaseProducts] = useState([]);
+  const [catalogStatus, setCatalogStatus] = useState(supabase ? 'loading' : 'demo');
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [minimumPrice, setMinimumPrice] = useState('');
+  const [maximumPrice, setMaximumPrice] = useState('');
+  const [selectedShop, setSelectedShop] = useState('');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [deliveryFilter, setDeliveryFilter] = useState('');
+  const [databaseConversations, setDatabaseConversations] = useState([]);
+  const [databaseOrders, setDatabaseOrders] = useState([]);
+  const [ordersRefreshing, setOrdersRefreshing] = useState(false);
+  const [orderUpdatingId, setOrderUpdatingId] = useState('');
+  const [databaseNotifications, setDatabaseNotifications] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [productReviews, setProductReviews] = useState([]);
+  const [reviewStatus, setReviewStatus] = useState('idle');
+  const [reviewEligibility, setReviewEligibility] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewRefresh, setReviewRefresh] = useState(0);
   const [accountMode, setAccountMode] = useState('register');
   const [accountType, setAccountType] = useState('client');
   const [notice, setNotice] = useState('');
+  const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [checkout, setCheckout] = useState(() => readStorage(STORAGE.checkout, { address: '', landmark: '', quartier: '', name: '', phone: '', operator: 'airtel', paymentStage: 'form' }));
   const [certification, setCertification] = useState(() => readStorage(STORAGE.certification, 'none'));
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -169,6 +487,7 @@ function App() {
   const [slideIndex, setSlideIndex] = useState(0);
   const [storyViewer, setStoryViewer] = useState(null);
   const [stories, setStories] = useState(() => readStorage(STORAGE.stories, []).map(story => ({ ...story, createdAt: story.createdAt || Date.now() })).filter(story => Date.now() - story.createdAt < 24 * 60 * 60 * 1000));
+  const [storiesLoading, setStoriesLoading] = useState(Boolean(supabase));
   const [displayCurrency, setDisplayCurrency] = useState(() => readStorage(STORAGE.currency, 'FC'));
   const [messageSearch, setMessageSearch] = useState('');
   const [activeConversation, setActiveConversation] = useState(() => getRoute().page === 'messages' ? getRoute().id : '');
@@ -179,9 +498,11 @@ function App() {
   const [editingTag, setEditingTag] = useState('');
   const [messageTagDraft, setMessageTagDraft] = useState('');
   const [profileEditing, setProfileEditing] = useState(false);
+  const [profileSyncStatus, setProfileSyncStatus] = useState('idle');
+  const profileSaveRequested = useRef(false);
   const [storyQueue, setStoryQueue] = useState([]);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
-  const [cashOnDelivery, setCashOnDelivery] = useState(false);
+  const [cashOnDelivery, setCashOnDelivery] = useState(true);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
   useEffect(() => {
@@ -196,6 +517,7 @@ function App() {
       setRoute(nextRoute);
       if (nextRoute.page === 'messages') setActiveConversation(nextRoute.id);
       setMenuOpen(false);
+      setSearchOpen(false);
       setSelectedProduct(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -204,10 +526,221 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!supabase) {
+      setCatalogStatus('demo');
+      return undefined;
+    }
+
+    let active = true;
+    setCatalogStatus('loading');
+    fetchProducts()
+      .then(items => {
+        if (!active) return;
+        setDatabaseProducts(items);
+        setCatalogStatus('ready');
+      })
+      .catch(error => {
+        console.error('Impossible de charger le catalogue Supabase.', error);
+        if (active) setCatalogStatus('error');
+      });
+
+    return () => { active = false; };
+  }, [catalogRetry]);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+
+    const loadStories = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('stories')
+          .select('*, shops!stories_shop_id_fkey(id, name)')
+          .gt('expires_at', new Date().toISOString())
+          .order('created_at', { ascending: false });
+        if (error) throw error;
+        if (active) {
+          setStories(current => [
+            ...data.map(story => ({
+              id: story.id,
+              shopId: story.shop_id,
+              shopName: story.shops?.name || 'Boutique locale',
+              image: story.image_url,
+              text: story.text,
+              productId: story.product_id,
+              createdAt: new Date(story.created_at).getTime()
+            })),
+            ...current.filter(story => !data.some(remote => remote.id === story.id))
+          ]);
+          setStoriesLoading(false);
+        }
+      } catch (error) {
+        console.error('Impossible de charger les stories Supabase.', error);
+        if (active) {
+          setStoriesLoading(false);
+          setNotice('Les stories Supabase sont indisponibles.');
+        }
+      }
+    };
+
+    const applySession = async session => {
+      if (!session?.user) {
+        if (active) {
+          setProfile(null);
+          setDatabaseConversations([]);
+          setDatabaseOrders([]);
+          setDatabaseNotifications([]);
+        }
+        return;
+      }
+      try {
+        const nextProfile = await fetchUserProfile(session.user);
+        if (active) {
+          setProfile(nextProfile);
+          setCertification(nextProfile.sellerStatus);
+          const { data, error } = await supabase
+            .from('favorites')
+            .select('product_id')
+            .eq('user_id', session.user.id);
+          if (error) throw error;
+          setSaved(data.map(item => item.product_id));
+          const cartResult = await supabase
+            .from('cart_items')
+            .select('product_id, quantity')
+            .eq('user_id', session.user.id);
+          if (cartResult.error) throw cartResult.error;
+          setCart(current => [
+            ...current.filter(item => !isDatabaseId(item.id)),
+            ...cartResult.data.map(item => ({ id: item.product_id, qty: item.quantity }))
+          ]);
+          const conversationsResult = await supabase
+            .from('conversations')
+            .select('*, shops!conversations_shop_id_fkey(id, name, location, phone, owner_id, ai_enabled), messages!messages_conversation_id_fkey(*)')
+            .order('created_at', { ascending: false });
+          if (conversationsResult.error) throw conversationsResult.error;
+          setDatabaseConversations(conversationsResult.data.map(conversation => ({
+            ...conversation,
+            messages: (conversation.messages || [])
+              .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+              .map(message => ({
+                id: message.id,
+                role: message.sender_id === session.user.id
+                  ? (nextProfile.type === 'vendeur' ? 'seller' : 'client')
+                  : (nextProfile.type === 'vendeur' ? 'client' : 'seller'),
+                text: message.body,
+                at: message.created_at,
+                ai: message.is_automated
+              }))
+          })));
+          const [ordersResult, notificationsResult] = await Promise.all([
+            supabase
+              .from('orders')
+              .select('*, order_items!order_items_order_id_fkey(*)')
+              .order('created_at', { ascending: false }),
+            supabase
+              .from('notifications')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(50)
+          ]);
+          if (ordersResult.error) throw ordersResult.error;
+          if (notificationsResult.error) throw notificationsResult.error;
+          setDatabaseOrders(ordersResult.data);
+          setDatabaseNotifications(notificationsResult.data);
+        }
+      } catch (error) {
+        console.error('Impossible de charger le profil Supabase.', error);
+        if (active) setNotice('Votre profil Supabase n’a pas pu être chargé.');
+      }
+    };
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return applySession(data.session);
+      })
+      .catch(error => {
+        console.error('Impossible de restaurer la session Supabase.', error);
+        if (active) setNotice('Connexion à Supabase impossible. Vérifiez la configuration du projet.');
+      });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => { void applySession(session); }, 0);
+    });
+    void loadStories();
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!notice) return undefined;
     const timer = window.setTimeout(() => setNotice(''), 2800);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (!selectedProduct || !supabase || !isDatabaseId(selectedProduct.id)) {
+      setProductReviews([]);
+      setReviewEligibility('');
+      setReviewStatus('ready');
+      return undefined;
+    }
+
+    let active = true;
+    setReviewStatus('loading');
+    setProductReviews([]);
+    setReviewEligibility('');
+
+    const loadReviews = async () => {
+      try {
+        const { data: reviews, error: reviewsError } = await supabase
+          .from('product_reviews')
+          .select('id, order_id, rating, comment, created_at')
+          .eq('product_id', selectedProduct.id)
+          .order('created_at', { ascending: false })
+          .limit(30);
+        if (reviewsError) throw reviewsError;
+
+        let eligibleOrder = '';
+        if (profile?.id && profile.type === 'client') {
+          const { data: deliveredOrders, error: ordersError } = await supabase
+            .from('orders')
+            .select('id')
+            .eq('buyer_id', profile.id)
+            .eq('status', 'delivered');
+          if (ordersError) throw ordersError;
+
+          if (deliveredOrders.length) {
+            const orderIds = deliveredOrders.map(order => order.id);
+            const { data: matchingItems, error: itemsError } = await supabase
+              .from('order_items')
+              .select('order_id')
+              .in('order_id', orderIds)
+              .eq('product_id', selectedProduct.id);
+            if (itemsError) throw itemsError;
+
+            const reviewedOrders = new Set(reviews.map(review => review.order_id));
+            eligibleOrder = matchingItems.find(item => !reviewedOrders.has(item.order_id))?.order_id || '';
+          }
+        }
+
+        if (active) {
+          setProductReviews(reviews);
+          setReviewEligibility(eligibleOrder);
+          setReviewStatus('ready');
+        }
+      } catch (error) {
+        console.error('Impossible de charger les avis vérifiés.', error);
+        if (active) setReviewStatus('error');
+      }
+    };
+
+    void loadReviews();
+    return () => { active = false; };
+  }, [profile?.id, profile?.type, reviewRefresh, selectedProduct?.id]);
 
   useEffect(() => { localStorage.setItem(STORAGE.cart, JSON.stringify(cart)); }, [cart]);
   useEffect(() => { localStorage.setItem(STORAGE.saved, JSON.stringify(saved)); }, [saved]);
@@ -236,26 +769,117 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [storyViewer, activeStoryIndex, storyQueue.length]);
   useEffect(() => {
+    if (!selectedProduct && !storyViewer && !menuOpen) return undefined;
+    const closeOverlays = event => {
+      if (event.key === 'Escape') {
+        setSelectedProduct(null);
+        setSellerChat(false);
+        setStoryViewer(null);
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', closeOverlays);
+    return () => window.removeEventListener('keydown', closeOverlays);
+  }, [menuOpen, selectedProduct, storyViewer]);
+  useEffect(() => {
     if (profile) localStorage.setItem(STORAGE.profile, JSON.stringify(profile));
     else localStorage.removeItem(STORAGE.profile);
   }, [profile]);
+  useEffect(() => {
+    if (!supabase || !profile?.id) return undefined;
+    let active = true;
+    const saveProfile = async () => {
+      setProfileSyncStatus('saving');
+      let avatarUrl = profile.profilePhoto || '';
+      if (avatarUrl.startsWith('data:')) {
+        const blob = await fetch(avatarUrl).then(response => response.blob());
+        const path = `${profile.id}/profile/${crypto.randomUUID()}.jpg`;
+        const { error: uploadError } = await supabase.storage
+          .from('story-images')
+          .upload(path, blob, { contentType: 'image/jpeg' });
+        if (uploadError) throw uploadError;
+        avatarUrl = supabase.storage.from('story-images').getPublicUrl(path).data.publicUrl;
+        setProfile(current => current?.id === profile.id ? { ...current, profilePhoto: avatarUrl } : current);
+      }
+      const { data: savedProfile, error: profileError } = await supabase
+        .from('profiles')
+        .update({
+          full_name: profile.name || '',
+          phone: profile.phone || '',
+          home_address: profile.homeAddress || '',
+          avatar_url: avatarUrl
+        })
+        .eq('id', profile.id)
+        .select('id')
+        .maybeSingle();
+      if (profileError) throw profileError;
+      if (!savedProfile) throw new Error('Le profil n’a pas été retrouvé dans Supabase.');
 
-  const products = useMemo(() => [
-    ...customProducts,
-    ...SAMPLE_PRODUCTS.map((product, index) => ({ ...product, delivery: product.delivery || (index % 2 ? { sameDay: false, min: 1, max: 2 } : { sameDay: true }) })),
-    ...PRODUCTS.map(product => ({ ...product, image: categoryImages[product.cat] }))
-  ], [customProducts]);
+      if (profile.type === 'vendeur') {
+        const { data: savedShop, error: shopError } = await supabase
+          .from('shops')
+          .update({
+            name: profile.shopName || '',
+            phone: profile.shopPhone || '',
+            location: profile.shopLocation || '',
+            address: profile.shopAddress || '',
+            category_id: profile.shopCategory || null,
+            description: profile.shopDescription || '',
+            services: profile.shopServices || '',
+            business_id: profile.shopBusinessId || '',
+            ai_enabled: Boolean(profile.shopAI?.enabled),
+            ai_instructions: profile.shopAI?.instructions || '',
+            ai_privacy_policy: profile.shopAI?.policy || ''
+          })
+          .eq('owner_id', profile.id)
+          .select('id')
+          .maybeSingle();
+        if (shopError) throw shopError;
+        if (!savedShop) throw new Error('La boutique associée à ce compte est introuvable.');
+      }
+      if (active) {
+        setProfileSyncStatus('saved');
+        if (profileSaveRequested.current) {
+          profileSaveRequested.current = false;
+          setProfileEditing(false);
+          setNotice('Profil et boutique enregistrés dans Supabase.');
+        }
+      }
+    };
+
+    void saveProfile().catch(error => {
+      console.error('Impossible de synchroniser le profil Supabase.', error);
+      if (active) {
+        setProfileSyncStatus('error');
+        if (profileSaveRequested.current) profileSaveRequested.current = false;
+        setNotice('Les modifications du profil ne sont pas enregistrées dans Supabase. Vérifiez les champs et réessayez.');
+      }
+    });
+    return () => { active = false; };
+  }, [profile]);
+
+  const products = useMemo(() => supabase
+    ? databaseProducts
+    : [
+      ...customProducts,
+      ...SAMPLE_PRODUCTS.map((product, index) => ({ ...product, delivery: product.delivery || (index % 2 ? { sameDay: false, min: 1, max: 2 } : { sameDay: true }) })),
+      ...PRODUCTS.map(product => ({ ...product, image: categoryImages[product.cat] }))
+    ], [customProducts, databaseProducts]);
   const priceLabel = value => displayCurrency === 'USD'
     ? `$${(Number(value || 0) / USD_RATE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : money(value);
   const productImages = product => [...new Set([product.image || categoryImages[product.cat] || categoryImages.services, ...(product.images || categoryGalleries[product.cat] || categoryGalleries.accessories)])];
-  const storyList = [...stories.filter(story => Date.now() - (story.createdAt || 0) < 24 * 60 * 60 * 1000), ...SHOPS.slice(0, 5).map((shop, index) => {
+  const visibleStories = stories
+    .filter(story => Date.now() - (story.createdAt || 0) < 24 * 60 * 60 * 1000)
+    .filter(story => !supabase || isDatabaseId(story.id));
+  const demoStories = supabase ? [] : SHOPS.slice(0, 5).map((shop, index) => {
     const item = products.find(product => product.shopId === shop.id) || products[index];
     const sellerPhotos = ['photo-1535713875002-d1d0cf37705e', 'photo-1544005313-94ddf0286df2', 'photo-1500648767791-00dcc994a43e', 'photo-1534528741775-53994a69daeb', 'photo-1506794778202-cad84cf45f1d'];
     return { id: `sample-${shop.id}`, shopId: shop.id, shopName: shop.name, profilePhoto: sellerPhotos[index], image: item?.image || categoryImages.services, text: item?.name || 'Nouveautés du jour' };
-  })];
+  });
+  const storyList = [...visibleStories, ...demoStories];
 
-  const cartCount = cart.reduce((total, item) => total + item.qty, 0);
+  const cartCount = cart.reduce((total, item) => total + (products.some(product => product.id === item.id) ? item.qty : 0), 0);
   const activeCategory = MENU_CATEGORIES.find(category => category.id === route.id);
   const listedProducts = useMemo(() => {
     let result = [...products];
@@ -286,18 +910,38 @@ function App() {
       }
     }
     if (route.page === 'recherche') {
-      const normalized = query.trim().toLocaleLowerCase('fr');
-      result = result.filter(product => `${product.name} ${product.desc || ''}`.toLocaleLowerCase('fr').includes(normalized));
+      const normalized = normalizeSearchText(query);
+      result = normalized
+        ? result.filter(product => normalizeSearchText(`${product.name} ${product.desc || ''} ${product.shopName || ''} ${product.cat || ''}`).includes(normalized))
+        : [];
     }
+    if (minimumPrice !== '') result = result.filter(product => Number(product.price) >= Number(minimumPrice));
+    if (maximumPrice !== '') result = result.filter(product => Number(product.price) <= Number(maximumPrice));
+    if (selectedShop) result = result.filter(product => product.shopId === selectedShop);
+    if (inStockOnly) result = result.filter(product => product.stock != null && Number(product.stock) > 0);
+    if (deliveryFilter === 'same-day') result = result.filter(product => product.delivery?.sameDay);
+    if (deliveryFilter === 'scheduled') result = result.filter(product => !product.delivery?.sameDay);
     if (sort === 'cheap') result.sort((a, b) => a.price - b.price);
     if (sort === 'expensive') result.sort((a, b) => b.price - a.price);
     return result;
-  }, [activeCategory, products, query, route.id, route.page, sort, subcategory]);
+  }, [activeCategory, deliveryFilter, inStockOnly, maximumPrice, minimumPrice, products, query, route.id, route.page, selectedShop, sort, subcategory]);
 
-  const featuredProducts = useMemo(() => [
-    ...products.filter(product => ['p5', 'p14', 'p24', 'demo-bike'].includes(product.id)),
-    ...products.filter(product => !['p5', 'p14', 'p24', 'demo-bike'].includes(product.id))
-  ].slice(0, 4), [products]);
+  const featuredProducts = useMemo(() => products.slice(0, 4), [products]);
+  const searchSuggestions = useMemo(() => {
+    const term = normalizeSearchText(query);
+    if (!term) return { products: [], shops: [], categories: [] };
+    const matchingProducts = products.filter(product =>
+      normalizeSearchText(`${product.name} ${product.desc || ''} ${product.shopName || ''} ${product.cat || ''}`).includes(term)
+    );
+    const shops = [...new Map(products
+      .filter(product => product.shopId && product.shopName && normalizeSearchText(product.shopName).includes(term))
+      .map(product => [product.shopId, { id: product.shopId, name: product.shopName }])).values()].slice(0, 2);
+    return {
+      products: matchingProducts.slice(0, 4),
+      shops,
+      categories: MENU_CATEGORIES.filter(category => normalizeSearchText(category.label).includes(term)).slice(0, 3)
+    };
+  }, [products, query]);
 
   function navigate(href) {
     if (location.hash === href) setRoute(getRoute());
@@ -305,12 +949,14 @@ function App() {
   }
 
   function openCategory(category, child = 'Tout voir') {
+    setSearchOpen(false);
     setSubcategory(child);
     setSort('popular');
     navigate(`#/categorie/${category.id}`);
   }
 
   function openStore(shopId) {
+    setSearchOpen(false);
     navigate(`#/boutique/${encodeURIComponent(shopId)}`);
   }
 
@@ -376,6 +1022,7 @@ function App() {
   }
 
   function openProduct(product) {
+    setSearchOpen(false);
     setSelectedImageIndex(0);
     setSelectedProduct(product);
   }
@@ -390,6 +1037,18 @@ function App() {
     event.preventDefault();
     const text = messageDraft.trim();
     if (!text || !activeConversation) return;
+    if (supabase && profile?.id) {
+      const currentRemoteConversation = databaseConversations.find(conversation =>
+        profile.type === 'vendeur'
+          ? conversation.id === activeConversation
+          : conversation.shop_id === activeConversation
+      );
+      const selectedRemoteShop = databaseProducts.find(product => product.shopId === activeConversation);
+      if (currentRemoteConversation || selectedRemoteShop) {
+        void sendRemoteMessage(text, currentRemoteConversation, selectedRemoteShop);
+        return;
+      }
+    }
     const shop = activeConversation === 'mine' ? { name: profile?.shopName || 'Ma boutique', aiEnabled: profile?.shopAI?.enabled } : SHOPS.find(item => item.id === activeConversation);
     setConversationMessages(current => ({ ...current, [activeConversation]: { ...(current[activeConversation] || {}), unread: 0, items: [...(current[activeConversation]?.items || []), { role: 'client', text, at: new Date().toISOString() }] } }));
     setMessageDraft('');
@@ -401,75 +1060,446 @@ function App() {
     }, 700);
   }
 
-  function addToCart(product) {
-    setCart(current => {
-      const found = current.find(item => item.id === product.id);
-      if (found) return current.map(item => item.id === product.id ? { ...item, qty: item.qty + 1 } : item);
-      return [...current, { id: product.id, qty: 1 }];
-    });
+  async function sendRemoteMessage(text, currentConversation, selectedProduct) {
+    let conversation = currentConversation;
+    try {
+      if (!conversation && profile?.type !== 'vendeur' && selectedProduct) {
+        const { data: shop, error: shopError } = await supabase
+          .from('shops')
+          .select('id, owner_id')
+          .eq('id', selectedProduct.shopId)
+          .single();
+        if (shopError) throw shopError;
+        const { data: existing, error: lookupError } = await supabase
+          .from('conversations')
+          .select('id, customer_id, seller_id, shop_id, shops!conversations_shop_id_fkey(id, name, location, phone, owner_id, ai_enabled)')
+          .eq('customer_id', profile.id)
+          .eq('shop_id', shop.id)
+          .maybeSingle();
+        if (lookupError) throw lookupError;
+        if (existing) {
+          conversation = { ...existing, messages: [] };
+        } else {
+          const { data, error } = await supabase
+            .from('conversations')
+            .insert({ customer_id: profile.id, seller_id: shop.owner_id, shop_id: shop.id })
+            .select('id, customer_id, seller_id, shop_id, shops!conversations_shop_id_fkey(id, name, location, phone, owner_id, ai_enabled)')
+            .single();
+          if (error) throw error;
+          conversation = { ...data, messages: [] };
+        }
+      }
+      if (!conversation) {
+        setNotice('Cette conversation Supabase est introuvable.');
+        return;
+      }
+
+      const { data: message, error } = await supabase
+        .from('messages')
+        .insert({ conversation_id: conversation.id, sender_id: profile.id, body: text })
+        .select('*')
+        .single();
+      if (error) throw error;
+      const role = profile.type === 'vendeur' ? 'seller' : 'client';
+      const newMessage = { id: message.id, role, text: message.body, at: message.created_at, ai: false };
+      setDatabaseConversations(current => {
+        const found = current.some(item => item.id === conversation.id);
+        const next = found
+          ? current.map(item => item.id === conversation.id ? { ...item, messages: [...item.messages, newMessage] } : item)
+          : [{ ...conversation, messages: [newMessage] }, ...current];
+        return next;
+      });
+      setConversationMessages(current => ({
+        ...current,
+        [activeConversation]: {
+          ...(current[activeConversation] || {}),
+          unread: 0,
+          items: [...(current[activeConversation]?.items || []), newMessage]
+        }
+      }));
+      setMessageDraft('');
+    } catch (error) {
+      console.error('Impossible d’envoyer le message dans Supabase.', error);
+      setNotice(error.message || 'Le message n’a pas pu être envoyé.');
+    }
+  }
+
+  async function addToCart(product) {
+    const found = cart.find(item => item.id === product.id);
+    const quantity = (found?.qty || 0) + 1;
+    if (supabase && product.stock == null) {
+      setNotice('La disponibilité doit être confirmée auprès de la boutique.');
+      return;
+    }
+    if (product.stock != null && quantity > Number(product.stock)) {
+      setNotice('La quantité demandée dépasse le stock disponible.');
+      return;
+    }
+    setCart(current => found
+      ? current.map(item => item.id === product.id ? { ...item, qty: quantity } : item)
+      : [...current, { id: product.id, qty: quantity }]);
+    if (supabase && profile?.id && isDatabaseId(product.id)) {
+      try {
+        const { error } = await supabase.from('cart_items').upsert({
+          user_id: profile.id,
+          product_id: product.id,
+          quantity
+        });
+        if (error) throw error;
+      } catch (error) {
+        console.error('Impossible de synchroniser le panier Supabase.', error);
+        setNotice('Le panier a été modifié ici, mais n’a pas pu être synchronisé.');
+        return;
+      }
+    }
     setNotice('Produit ajouté au panier');
   }
 
-  function toggleSaved(product) {
+  async function toggleSaved(product) {
     const exists = saved.includes(product.id);
+    if (supabase && profile?.id && isDatabaseId(product.id)) {
+      try {
+        const result = exists
+          ? await supabase.from('favorites').delete().eq('user_id', profile.id).eq('product_id', product.id)
+          : await supabase.from('favorites').upsert({ user_id: profile.id, product_id: product.id });
+        if (result.error) throw result.error;
+      } catch (error) {
+        console.error('Impossible de mettre à jour les favoris Supabase.', error);
+        setNotice('La mise à jour des favoris a échoué.');
+        return;
+      }
+    }
     setSaved(current => exists ? current.filter(id => id !== product.id) : [...current, product.id]);
     setNotice(exists ? 'Produit retiré des enregistrés' : 'Produit enregistré');
   }
 
-  function changeQuantity(productId, delta) {
-    setCart(current => current
+  async function submitProductReview(event) {
+    event.preventDefault();
+    const comment = reviewComment.trim();
+    if (!supabase || !profile?.id || profile.type !== 'client' || !reviewEligibility) {
+      setNotice('Un avis est possible après la livraison d’une commande de ce produit.');
+      return;
+    }
+    if (comment.length > 1000) {
+      setNotice('Votre avis ne peut pas dépasser 1 000 caractères.');
+      return;
+    }
+
+    setReviewSubmitting(true);
+    try {
+      const { error } = await supabase.from('product_reviews').insert({
+        product_id: selectedProduct.id,
+        order_id: reviewEligibility,
+        buyer_id: profile.id,
+        rating: reviewRating,
+        comment
+      });
+      if (error) throw error;
+      setReviewComment('');
+      setReviewRating(5);
+      setReviewRefresh(value => value + 1);
+      setNotice('Merci, votre avis vérifié a été publié.');
+    } catch (error) {
+      console.error('Impossible de publier cet avis vérifié.', error);
+      setNotice(error.code === '23505' ? 'Vous avez déjà laissé un avis pour cet achat.' : 'Votre avis n’a pas pu être publié. Réessayez plus tard.');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  }
+
+  async function changeQuantity(productId, delta) {
+    const currentItem = cart.find(item => item.id === productId);
+    const product = products.find(item => item.id === productId);
+    if (delta > 0 && supabase && product?.stock == null) {
+      setNotice('La disponibilité doit être confirmée auprès de la boutique.');
+      return;
+    }
+    if (delta > 0 && product?.stock != null && (currentItem?.qty || 0) + delta > Number(product.stock)) {
+      setNotice('La quantité demandée dépasse le stock disponible.');
+      return;
+    }
+    const nextCart = cart
       .map(item => item.id === productId ? { ...item, qty: item.qty + delta } : item)
-      .filter(item => item.qty > 0));
+      .filter(item => item.qty > 0);
+    setCart(nextCart);
+    if (supabase && profile?.id && isDatabaseId(productId)) {
+      try {
+        const nextItem = nextCart.find(item => item.id === productId);
+        const result = nextItem
+          ? await supabase.from('cart_items').upsert({ user_id: profile.id, product_id: productId, quantity: nextItem.qty })
+          : await supabase.from('cart_items').delete().eq('user_id', profile.id).eq('product_id', productId);
+        if (result.error) throw result.error;
+      } catch (error) {
+        console.error('Impossible de synchroniser le panier Supabase.', error);
+        setNotice('La modification du panier n’a pas été synchronisée.');
+      }
+    }
+  }
+
+  async function removeFromCart(productId) {
+    setCart(current => current.filter(item => item.id !== productId));
+    if (supabase && profile?.id && isDatabaseId(productId)) {
+      try {
+        const { error } = await supabase.from('cart_items').delete().eq('user_id', profile.id).eq('product_id', productId);
+        if (error) throw error;
+      } catch (error) {
+        console.error('Impossible de retirer le produit du panier Supabase.', error);
+        setNotice('Le panier n’a pas pu être synchronisé.');
+      }
+    }
   }
 
   function submitSearch(event) {
     event.preventDefault();
+    setSearchOpen(false);
     navigate('#/recherche');
   }
 
-  function submitAccount(event) {
+  async function submitAccount(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setProfile({
-      name: String(form.get('name') || form.get('email').split('@')[0]).trim(),
-      email: String(form.get('email')).trim(),
-      type: accountType,
-      shopName: String(form.get('shopName') || '').trim(),
-      shopPhone: String(form.get('shopPhone') || '').trim(),
-      shopLocation: String(form.get('shopLocation') || '').trim(),
-      shopAddress: String(form.get('shopAddress') || '').trim(),
-      shopCategory: String(form.get('shopCategory') || '').trim(),
-      shopDescription: String(form.get('shopDescription') || '').trim(),
-      shopBusinessId: String(form.get('shopBusinessId') || '').trim(),
+    if (!supabase || !isSupabaseConfigured) {
+      setNotice('Supabase n’est pas configuré. Vérifiez les variables VITE_SUPABASE_*.');
+      return;
+    }
+
+    const email = String(form.get('email')).trim();
+    const password = String(form.get('password'));
+    const metadata = {
+      role: accountType,
+      full_name: String(form.get('name') || email.split('@')[0]).trim(),
       phone: String(form.get('phone') || '').trim(),
-      homeAddress: String(form.get('homeAddress') || '').trim(),
-      shopServices: String(form.get('shopServices') || '').trim(),
-      sellerStatus: accountType === 'vendeur' ? 'review' : undefined
-    });
-    setNotice(accountMode === 'register' ? 'Votre compte de démonstration est créé.' : 'Vous êtes connecté.');
+      home_address: String(form.get('homeAddress') || '').trim(),
+      shop_name: String(form.get('shopName') || '').trim(),
+      shop_phone: String(form.get('shopPhone') || '').trim(),
+      shop_location: String(form.get('shopLocation') || '').trim(),
+      shop_address: String(form.get('shopAddress') || '').trim(),
+      shop_category: String(form.get('shopCategory') || '').trim(),
+      shop_description: String(form.get('shopDescription') || '').trim(),
+      shop_services: String(form.get('shopServices') || '').trim(),
+      shop_business_id: String(form.get('shopBusinessId') || '').trim()
+    };
+
+    let result;
+    try {
+      result = accountMode === 'register'
+        ? await supabase.auth.signUp({ email, password, options: { data: metadata } })
+        : await supabase.auth.signInWithPassword({ email, password });
+    } catch (error) {
+      console.error('Erreur réseau pendant l’authentification Supabase.', error);
+      setNotice('Supabase ne répond pas. Vérifiez votre connexion et réessayez.');
+      return;
+    }
+
+    if (result.error) {
+      console.error('Échec de l’authentification Supabase.', result.error);
+      setNotice(result.error.message || 'Impossible de créer le compte ou de se connecter.');
+      return;
+    }
+
+    if (accountMode === 'register' && !result.data.session) {
+      setNotice('Compte créé. Confirmez votre adresse e-mail avant de vous connecter.');
+      return;
+    }
+
+    if (result.data.user) {
+      try {
+        setProfile(await fetchUserProfile(result.data.user));
+      } catch (error) {
+        console.error('Impossible de lire le profil après connexion.', error);
+        setNotice('Compte authentifié, mais le profil est indisponible. Vérifiez que la migration SQL est exécutée.');
+        return;
+      }
+    }
+
+    setNotice(accountMode === 'register' ? 'Votre compte est créé.' : 'Vous êtes connecté.');
   }
 
-  function submitProduct(event) {
+  async function signInWithGoogle() {
+    if (!supabase) {
+      setNotice('Supabase n’est pas configuré.');
+      return;
+    }
+    if (accountMode === 'register' && accountType === 'vendeur') {
+      setNotice('Créez le compte vendeur avec le formulaire e-mail. Google permet de créer un compte client.');
+      return;
+    }
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}${window.location.pathname}`,
+          queryParams: { prompt: 'select_account' }
+        }
+      });
+      if (error) throw error;
+    } catch (error) {
+      console.error('Échec de la connexion Google.', error);
+      setNotice(error.message || 'La connexion Google a échoué.');
+    }
+  }
+
+  async function submitProduct(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const name = String(form.get('name')).trim();
     const price = Number(form.get('price'));
     if (!name || !Number.isFinite(price) || price <= 0) return;
-    setCustomProducts(current => [{
-      id: `seller-${Date.now()}`,
-      name,
-      price,
-      stock: Math.max(1, Number(form.get('stock')) || 1),
-      cat: String(form.get('cat')),
-      shopId: 'mine',
-      shopName: profile?.shopName || profile?.name || 'Ma boutique',
-      desc: String(form.get('description') || ''),
-      image: categoryImages[String(form.get('cat'))] || categoryImages.services,
-      images: String(form.get('images') || '').split(',').map(image => image.trim()).filter(Boolean),
-      delivery: form.get('delivery') === 'same' ? { sameDay: true } : { sameDay: false, min: Number(form.get('min')) || 1, max: Number(form.get('max')) || Number(form.get('min')) || 1 }
-    }, ...current]);
-    event.currentTarget.reset();
-    setNotice('Votre produit est publié dans le catalogue.');
+    if (!supabase || !profile?.id) {
+      setNotice('Connectez-vous avec un compte vendeur Supabase pour publier un produit.');
+      return;
+    }
+    const files = Array.from(formElement.querySelector('input[name="images"]').files);
+    if (files.length > 2) {
+      setNotice('Vous pouvez ajouter deux photos maximum par produit.');
+      return;
+    }
+
+    let images = [];
+    try {
+      images = await Promise.all(files.map(prepareProductImage));
+    } catch (error) {
+      console.error('Impossible de préparer les photos du produit.', error);
+      setNotice('Une photo n’a pas pu être traitée. Vérifiez le fichier et réessayez.');
+      return;
+    }
+
+    try {
+      const { data: shop, error: shopError } = await supabase
+        .from('shops')
+        .select('id')
+        .eq('owner_id', profile.id)
+        .single();
+      if (shopError) throw shopError;
+
+      const imageUrls = await Promise.all(images.map(async image => {
+        const blob = await fetch(image).then(response => response.blob());
+        const path = `${profile.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await supabase.storage.from('product-images').upload(path, blob, { contentType: 'image/jpeg' });
+        if (error) throw error;
+        return supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+      }));
+      const sameDay = form.get('delivery') === 'same';
+      const minDays = Number(form.get('min')) || 1;
+      const { data, error } = await supabase
+        .from('products')
+        .insert({
+          shop_id: shop.id,
+          category_id: String(form.get('cat')),
+          name,
+          description: String(form.get('description') || ''),
+          price_fc: price,
+          stock: Math.max(1, Number(form.get('stock')) || 1),
+          image_urls: imageUrls,
+          delivery_same_day: sameDay,
+          min_delivery_days: sameDay ? 1 : minDays,
+          max_delivery_days: sameDay ? 1 : Math.max(minDays, Number(form.get('max')) || minDays)
+        })
+        .select('*, shops!products_shop_id_fkey(id, name, certified, phone, location, address, description, services)')
+        .single();
+      if (error) throw error;
+      const product = mapProduct(data);
+      setDatabaseProducts(current => [product, ...current]);
+      setCustomProducts(current => current.filter(item => item.id !== product.id));
+      formElement.reset();
+      setNotice('Votre produit est publié dans le catalogue.');
+    } catch (error) {
+      console.error('Impossible de publier le produit dans Supabase.', error);
+      setNotice(error.message || 'La publication du produit a échoué.');
+    }
+  }
+
+  async function saveSellerInventory(event, product) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const action = String(event.nativeEvent.submitter?.value || 'save');
+    if (!supabase || !profile?.id || !profile.shopId || !isDatabaseId(product.id)) {
+      setNotice('Connectez-vous avec le compte vendeur associé pour gérer ce produit.');
+      return;
+    }
+    if (action === 'archive' && !window.confirm(`Archiver « ${product.name} » ? Il ne sera plus visible dans le catalogue.`)) return;
+
+    const price = Number(form.get('price'));
+    const stock = Number(form.get('stock'));
+    if (action !== 'archive' && (!Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0)) {
+      setNotice('Saisissez un prix positif et un stock entier égal ou supérieur à zéro.');
+      return;
+    }
+
+    try {
+      const updates = action === 'archive' ? { status: 'archived' } : { price_fc: price, stock };
+      const { data, error } = await supabase
+        .from('products')
+        .update(updates)
+        .eq('id', product.id)
+        .eq('shop_id', profile.shopId)
+        .select('*, shops!products_shop_id_fkey(id, name, certified, phone, location, address, description, services)')
+        .single();
+      if (error) throw error;
+
+      if (action === 'archive') {
+        setDatabaseProducts(current => current.filter(item => item.id !== product.id));
+        setNotice('Produit archivé. Il n’apparaît plus dans le catalogue.');
+      } else {
+        const updatedProduct = mapProduct(data);
+        setDatabaseProducts(current => current.map(item => item.id === product.id ? updatedProduct : item));
+        setNotice('Prix et stock mis à jour.');
+      }
+    } catch (error) {
+      console.error('Impossible de mettre à jour le stock du produit.', error);
+      setNotice(error.message || 'La mise à jour du produit a échoué.');
+    }
+  }
+
+  async function signOutAccount() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error('Impossible de fermer la session Supabase.', error);
+      setNotice('La déconnexion a échoué.');
+      return;
+    }
+    setProfile(null);
+    setNotice('Vous êtes déconnecté.');
+  }
+
+  async function refreshOrders() {
+    if (!supabase || !profile?.id) return false;
+    setOrdersRefreshing(true);
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*, order_items!order_items_order_id_fkey(*)')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setDatabaseOrders(data);
+      return true;
+    } catch (error) {
+      console.error('Impossible de rafraîchir le suivi des commandes.', error);
+      setNotice('Le suivi des commandes n’a pas pu être actualisé.');
+      return false;
+    } finally {
+      setOrdersRefreshing(false);
+    }
+  }
+
+  async function updateSellerOrderStatus(orderId, status) {
+    if (!supabase || profile?.type !== 'vendeur') return;
+    setOrderUpdatingId(orderId);
+    try {
+      const { error } = await supabase.rpc('update_seller_order_status', {
+        p_order_id: orderId,
+        p_status: status
+      });
+      if (error) throw error;
+      if (await refreshOrders()) setNotice('Statut de la commande mis à jour.');
+    } catch (error) {
+      console.error('Impossible de mettre à jour le statut de la commande.', error);
+      setNotice(error.message || 'Le statut de cette commande n’a pas pu être modifié.');
+    } finally {
+      setOrderUpdatingId('');
+    }
   }
 
   function submitAssistant(event) {
@@ -500,14 +1530,18 @@ function App() {
   function ProductCard({ product, compact = false }) {
     const shop = SHOPS.find(item => item.id === product.shopId);
     const sameDay = product.delivery?.sameDay;
-    const verified = shop?.certified || (product.shopId === 'mine' && certification === 'certified');
+    const verified = product.certified || shop?.certified || (product.shopId === 'mine' && certification === 'certified');
+    const unavailable = product.stock != null ? Number(product.stock) <= 0 : Boolean(supabase);
+    const stockLabel = product.stock == null ? (supabase ? 'Disponibilité à confirmer' : '') : unavailable ? 'Épuisé' : Number(product.stock) < 5 ? `${product.stock} en stock` : 'En stock';
     return (
       <article className={`product-card${compact ? ' product-card-compact' : ''}`}>
         <button className="product-photo" type="button" onClick={() => openProduct(product)} aria-label={`Voir ${product.name}`}>
-          <img src={unsplash(product.image || categoryImages.services, 700)} alt={product.name} loading="lazy" />
+          <img src={productImageSource(product.image || categoryImages.services, 700)} alt={product.name} loading="lazy" />
           <span className={`product-tag ${sameDay ? '' : 'product-tag-delay'}`}><FontAwesomeIcon icon={sameDay ? faBolt : faClock} /> {sameDay ? 'Livré le jour même' : `Délai : ${product.delivery?.min || 1} à ${product.delivery?.max || product.delivery?.min || 1} jours`}</span>
+          {stockLabel && <span className={`product-stock${unavailable ? ' is-unavailable' : ''}`}>{stockLabel}</span>}
+
         </button>
-        <button className={`save-product${saved.includes(product.id) ? ' is-saved' : ''}`} type="button" aria-label="Enregistrer le produit" onClick={() => toggleSaved(product)}>
+        <button className={`save-product${saved.includes(product.id) ? ' is-saved' : ''}`} type="button" aria-label={saved.includes(product.id) ? 'Retirer des produits enregistrés' : 'Enregistrer le produit'} aria-pressed={saved.includes(product.id)} onClick={() => toggleSaved(product)}>
           <FontAwesomeIcon icon={faBookmark} />
         </button>
         <div className="product-content">
@@ -515,8 +1549,8 @@ function App() {
           <button className="product-name" type="button" onClick={() => openProduct(product)}>{product.name}</button>
           <div className="product-card-bottom">
             <strong className="product-price">{priceLabel(product.price)}</strong>
-            <button className="add-button" type="button" aria-label={`Ajouter ${product.name} au panier`} onClick={() => addToCart(product)}>
-              <FontAwesomeIcon icon={faPlus} />
+            <button className="add-button" type="button" aria-label={unavailable ? `${product.name} n’est pas disponible à la commande` : `Ajouter ${product.name} au panier`} disabled={unavailable} onClick={() => addToCart(product)}>
+              <FontAwesomeIcon icon={unavailable ? faClock : faPlus} />
             </button>
           </div>
         </div>
@@ -524,9 +1558,20 @@ function App() {
     );
   }
 
-  function ProductGrid({ items, compact = false }) {
+  function ProductGrid({
+    items,
+    compact = false,
+    emptyTitle = 'Aucun produit trouvé',
+    emptyMessage = 'Essayez un autre mot-clé ou explorez une autre catégorie.'
+  }) {
+    if (supabase && catalogStatus === 'loading' && !items.length) {
+      return <div className="catalog-skeletons" role="status" aria-label="Chargement du catalogue">{Array.from({ length: 4 }, (_, index) => <div className="catalog-skeleton" key={index}><span /><span /><span /></div>)}</div>;
+    }
+    if (supabase && catalogStatus === 'error' && !items.length) {
+      return <div className="empty-state catalog-error" role="alert"><FontAwesomeIcon icon={faBell} /><h3>Catalogue temporairement indisponible</h3><p>Vérifiez votre connexion, puis réessayez. Aucune offre de démonstration n’est affichée à la place.</p><button className="button button-primary" type="button" onClick={() => setCatalogRetry(value => value + 1)}>Réessayer</button></div>;
+    }
     if (!items.length) {
-      return <div className="empty-state"><FontAwesomeIcon icon={faMagnifyingGlass} /><h3>Aucun produit pour le moment</h3><p>Essayez un autre mot-clé ou explorez une autre catégorie.</p></div>;
+      return <div className="empty-state"><FontAwesomeIcon icon={faMagnifyingGlass} /><h3>{emptyTitle}</h3><p>{emptyMessage}</p></div>;
     }
     return <div className={compact ? 'product-grid product-grid-compact' : 'product-grid'}>{items.map(product => <ProductCard key={product.id} product={product} compact={compact} />)}</div>;
   }
@@ -537,6 +1582,46 @@ function App() {
         <div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>
         {onAction && <button className="text-link" type="button" onClick={onAction}>{action}<FontAwesomeIcon icon={faArrowRight} /></button>}
       </div>
+    );
+  }
+
+  function SearchBox({ variant = 'header' }) {
+    const suggestionsVisible = searchOpen && activeSearchBox === variant && Boolean(query.trim());
+    const suggestionsCount = searchSuggestions.products.length + searchSuggestions.shops.length + searchSuggestions.categories.length;
+    return (
+      <form
+        className={variant === 'home' ? 'home-search' : 'header-search'}
+        role="search"
+        onSubmit={submitSearch}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setSearchOpen(false);
+            setActiveSearchBox('');
+          }
+        }}
+      >
+        <FontAwesomeIcon icon={faMagnifyingGlass} />
+        <input
+          aria-label="Rechercher un produit, une boutique ou une catégorie"
+          aria-autocomplete="list"
+          aria-expanded={suggestionsVisible}
+          placeholder="Rechercher un produit ou une boutique…"
+          value={query}
+          onFocus={() => { setActiveSearchBox(variant); setSearchOpen(true); }}
+          onChange={event => { setQuery(event.target.value); setActiveSearchBox(variant); setSearchOpen(true); }}
+          onKeyDown={event => { if (event.key === 'Escape') setSearchOpen(false); }}
+        />
+        <button type="submit" aria-label={variant === 'home' ? undefined : 'Lancer la recherche'}>
+          {variant === 'home' ? 'Rechercher' : <FontAwesomeIcon icon={faArrowRight} />}
+        </button>
+        {suggestionsVisible && <div className="search-suggestions" role="listbox" aria-label="Suggestions de recherche">
+          {suggestionsCount === 0 && <p className="search-suggestion-empty">Aucune suggestion. Lancez la recherche pour voir les résultats.</p>}
+          {searchSuggestions.products.length > 0 && <div className="search-suggestion-group"><span>Produits</span>{searchSuggestions.products.map(product => <button type="button" role="option" key={product.id} onClick={() => openProduct(product)}><img src={productImageSource(product.image || categoryImages.services, 100)} alt="" /><span><strong>{product.name}</strong><small>{product.shopName || 'Boutique locale'} · {priceLabel(product.price)}</small></span><FontAwesomeIcon icon={faArrowRight} /></button>)}</div>}
+          {searchSuggestions.shops.length > 0 && <div className="search-suggestion-group"><span>Boutiques</span>{searchSuggestions.shops.map(shop => <button type="button" role="option" key={shop.id} onClick={() => openStore(shop.id)}><FontAwesomeIcon icon={faStore} /><strong>{shop.name}</strong><FontAwesomeIcon icon={faArrowRight} /></button>)}</div>}
+          {searchSuggestions.categories.length > 0 && <div className="search-suggestion-group"><span>Catégories</span>{searchSuggestions.categories.map(category => <button type="button" role="option" key={category.id} onClick={() => openCategory(category)}><FontAwesomeIcon icon={faTag} /><strong>{category.label}</strong><FontAwesomeIcon icon={faArrowRight} /></button>)}</div>}
+          <button className="search-see-all" type="submit">Voir tous les résultats<FontAwesomeIcon icon={faArrowRight} /></button>
+        </div>}
+      </form>
     );
   }
 
@@ -551,7 +1636,7 @@ function App() {
             {MENU_CATEGORIES.map(category => (
               <div className={`drawer-category${expandedCategory === category.id ? ' expanded' : ''}`} key={category.id}>
                 <button className="drawer-category-button" type="button" aria-expanded={expandedCategory === category.id} onClick={() => setExpandedCategory(expandedCategory === category.id ? '' : category.id)}>
-                  <span className="drawer-category-name"><span className="drawer-category-icon"><FontAwesomeIcon icon={category.id === 'automobile' ? faCarSide : category.id === 'clothes' ? faShirt : category.id === 'health' ? faCircleCheck : category.id === 'construction' ? faWandMagicSparkles : faShoppingBag} /></span>{category.label}</span><span className="category-count">{category.subcategories.length - 1}</span><FontAwesomeIcon icon={faChevronDown} />
+                  <span className="drawer-category-name"><span className="drawer-category-icon"><FontAwesomeIcon icon={category.id === 'automobile' ? faCarSide : category.id === 'clothes' ? faShirt : category.id === 'health' ? faCircleCheck : category.id === 'construction' ? faWandMagicSparkles : faShoppingBag} /></span>{category.label}</span><span className="category-count">{products.filter(product => category.products.includes(product.cat)).length}</span><FontAwesomeIcon icon={faChevronDown} />
                 </button>
                 {expandedCategory === category.id && <div className="drawer-subcategories">{category.subcategories.map(child => <button key={child} type="button" onClick={() => openCategory(category, child)}><span>{child}</span><span className="subcategory-count">{subcategoryCount(category, child)}</span><FontAwesomeIcon icon={faChevronRight} /></button>)}</div>}
               </div>
@@ -565,33 +1650,38 @@ function App() {
 
   function HomePage() {
     const cheapProducts = [...products].sort((a, b) => a.price - b.price).slice(0, 4);
-    const slides = [
-      { kicker: 'Nouveautés locales', title: 'Les arrivages de la semaine', product: featuredProducts[0], image: featuredProducts[0]?.image || categoryImages.phones, action: 'Voir le produit' },
-      { kicker: 'Livraison pratique', title: 'Les essentiels livrés aujourd’hui', product: products.find(item => item.delivery?.sameDay) || featuredProducts[1], image: categoryImages.delivery, action: 'Découvrir' },
+    const slides = products.length ? [
+      { kicker: 'Offres des boutiques locales', title: 'Découvrez les produits publiés à Goma', product: featuredProducts[0], image: featuredProducts[0]?.image || categoryImages.phones, action: 'Voir le produit' },
+      { kicker: 'Délais affichés', title: 'Choisissez selon vos besoins et votre disponibilité', product: products.find(item => item.delivery?.sameDay) || featuredProducts[1], image: categoryImages.delivery, action: 'Découvrir' },
       { kicker: 'Vendeurs locaux', title: 'Trouvez votre prochaine boutique', product: null, image: categoryImages.services, action: 'Ouvrir un compte vendeur' }
+    ] : [
+      { kicker: 'Boutiques locales', title: 'Faites découvrir votre boutique à Goma', product: null, image: categoryImages.services, action: 'Ouvrir un compte vendeur' },
+      { kicker: 'Le marché SokoTN', title: 'Les offres sont publiées par les vendeurs inscrits', product: null, image: categoryImages.phones, action: 'Devenir vendeur' },
+      { kicker: 'Construisons le marché ensemble', title: 'Inscrivez votre boutique et présentez vos produits', product: null, image: categoryImages.food, action: 'Créer mon espace vendeur' }
     ];
     const slide = slides[slideIndex];
     return (
       <>
         <div className="page-container home-content home-feed">
-          <section className="stories-section"><div className="section-heading"><div><p className="eyebrow">À voir maintenant</p><h2>Stories des boutiques</h2></div><span className="story-hint">Nouveautés à Goma</span></div><div className="stories-row"><button className="story-card add-story" type="button" onClick={() => navigate('#/compte')}><span className="story-preview add-preview"><span className="story-add-icon"><FontAwesomeIcon icon={faPlus} /></span><strong>Votre boutique</strong><small>Publier une story</small></span></button>{storyList.map(item => <button className="story-card" type="button" key={item.id} onClick={() => openStoriesFor(item)}><span className="story-preview"><img className="story-preview-image" src={imageSource(item.image || categoryImages.services, 320)} alt="" /><img className="story-preview-avatar" src={imageSource(item.profilePhoto || categoryImages.services, 100)} alt="" /><strong>{item.shopName}</strong><small>{item.text}</small></span></button>)}</div></section>
+          {catalogStatus === 'demo' && <p className="catalog-demo-banner" role="status">Mode aperçu : les offres visibles sont des exemples. Connectez Supabase pour afficher le catalogue réel.</p>}
+          <section className="stories-section"><div className="section-heading"><div><p className="eyebrow">À voir maintenant</p><h2>Stories des boutiques</h2></div><span className="story-hint">Nouveautés à Goma</span></div>{storyList.length ? <div className="stories-row"><button className="story-card add-story" type="button" onClick={() => { setAccountType('vendeur'); navigate('#/compte'); }}><span className="story-preview add-preview"><span className="story-add-icon"><FontAwesomeIcon icon={faPlus} /></span><strong>Votre boutique</strong><small>Publier une story</small></span></button>{storyList.map(item => <button className="story-card" type="button" key={item.id} onClick={() => openStoriesFor(item)}><span className="story-preview"><img className="story-preview-image" src={imageSource(item.image || categoryImages.services, 320)} alt="" /><img className="story-preview-avatar" src={imageSource(item.profilePhoto || categoryImages.services, 100)} alt="" /><strong>{item.shopName}</strong><small>{item.text}</small></span></button>)}</div> : storiesLoading ? <div className="stories-empty" role="status"><p>Chargement des stories…</p></div> : <div className="stories-empty"><p>Aucune story de boutique pour le moment.</p><button className="text-link" type="button" onClick={() => { setAccountType('vendeur'); navigate('#/compte'); }}>Présenter ma boutique<FontAwesomeIcon icon={faArrowRight} /></button></div>}</section>
 
-          <form className="home-search" role="search" onSubmit={submitSearch}><FontAwesomeIcon icon={faMagnifyingGlass} /><input aria-label="Rechercher un produit" placeholder="Rechercher un produit ou une boutique…" value={query} onChange={event => setQuery(event.target.value)} /><button type="submit">Rechercher</button></form>
+          <SearchBox variant="home" />
 
-          <section className="compact-slider" aria-label="Offres et nouveautés"><img key={slideIndex} src={unsplash(slide.image, 1200)} alt="" /><div className="compact-slider-shade" /><div className="compact-slide-copy"><span>{slide.kicker}</span><h1>{slide.title}</h1><button type="button" onClick={() => slide.product ? openProduct(slide.product) : (setAccountType('vendeur'), navigate('#/compte'))}>{slide.action}<FontAwesomeIcon icon={faArrowRight} /></button></div><div className="slider-controls"><button aria-label="Slide précédent" type="button" onClick={() => setSlideIndex(index => (index + 2) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button><div>{slides.map((item, index) => <button aria-label={`Aller au slide ${index + 1}`} className={index === slideIndex ? 'active' : ''} type="button" key={item.title} onClick={() => setSlideIndex(index)} />)}</div><button aria-label="Slide suivant" type="button" onClick={() => setSlideIndex(index => (index + 1) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button></div></section>
+          <section className="compact-slider" aria-label="Offres et nouveautés"><img key={slideIndex} src={productImageSource(slide.image, 1200)} alt="" /><div className="compact-slider-shade" /><div className="compact-slide-copy"><span>{slide.kicker}</span><h1>{slide.title}</h1><button type="button" onClick={() => slide.product ? openProduct(slide.product) : (setAccountType('vendeur'), navigate('#/compte'))}>{slide.action}<FontAwesomeIcon icon={faArrowRight} /></button></div><div className="slider-controls"><button aria-label="Slide précédent" type="button" onClick={() => setSlideIndex(index => (index + 2) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button><div>{slides.map((item, index) => <button aria-label={`Aller au slide ${index + 1}`} className={index === slideIndex ? 'active' : ''} type="button" key={item.title} onClick={() => setSlideIndex(index)} />)}</div><button aria-label="Slide suivant" type="button" onClick={() => setSlideIndex(index => (index + 1) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button></div></section>
 
           <section className="product-section">
-            <SectionHeading eyebrow="Les favoris du marché" title="Produits les plus vendus" action="Voir le catalogue" onAction={() => navigate('#/catalogue')} />
-            <p className="section-note">Une sélection de démonstration parmi les produits appréciés des clients.</p>
+            <SectionHeading eyebrow="Offres publiées" title="Produits à découvrir" action="Voir le catalogue" onAction={() => navigate('#/catalogue')} />
+            {products.length > 0 && <p className="section-note">Produits et délais communiqués par les boutiques inscrites.</p>}
             <ProductGrid items={featuredProducts} />
           </section>
 
           <section className="category-section"><SectionHeading eyebrow="À vous de choisir" title="Parcourez les catégories" /><div className="category-pills">{MENU_CATEGORIES.map(category => <button type="button" key={category.id} onClick={() => openCategory(category)}>{category.label}<FontAwesomeIcon icon={faArrowRight} /></button>)}</div></section>
 
-          <section className="product-section affordable-section">
+          {products.length > 0 && <section className="product-section affordable-section">
             <SectionHeading eyebrow="Bonnes affaires" title="Les produits les moins chers" action="Trier par prix" onAction={() => { setSort('cheap'); navigate('#/catalogue'); }} />
             <ProductGrid items={cheapProducts} />
-          </section>
+          </section>}
 
           <section className="seller-banner seller-banner-compact"><div><p className="eyebrow">Vous avez une boutique ?</p><h2>Rejoignez le marché local.</h2><button className="button button-white" type="button" onClick={() => { setAccountType('vendeur'); navigate('#/compte'); }}>Ouvrir mon espace vendeur<FontAwesomeIcon icon={faArrowRight} /></button></div></section>
         </div>
@@ -601,11 +1691,22 @@ function App() {
 
   function StorefrontPage() {
     const isOwnStore = route.id === 'mine';
+    const remoteProduct = databaseProducts.find(item => item.shopId === route.id);
+    const remoteShop = remoteProduct ? {
+      id: route.id,
+      name: remoteProduct.shopName,
+      phone: remoteProduct.shopPhone,
+      location: remoteProduct.shopLocation,
+      address: remoteProduct.shopAddress,
+      description: remoteProduct.shopDescription,
+      services: remoteProduct.shopServices,
+      certified: remoteProduct.certified
+    } : null;
     const shop = isOwnStore && profile?.type === 'vendeur' ? {
       id: 'mine', name: profile.shopName, phone: profile.shopPhone, location: 'Goma', address: profile.shopAddress,
       description: profile.shopDescription, services: profile.shopServices, category: profile.shopCategory,
       certified: certification === 'certified', image: profile.shopCoverImage
-    } : SHOPS.find(item => item.id === route.id);
+    } : SHOPS.find(item => item.id === route.id) || remoteShop;
     if (!shop) return <div className="page-container content-page"><div className="empty-state"><FontAwesomeIcon icon={faStore} /><h2>Boutique introuvable</h2><button className="button button-primary" type="button" onClick={() => navigate('#/')}>Retour à l’accueil</button></div></div>;
     const shopProducts = products.filter(product => product.shopId === shop.id);
     const heroImage = shop.image || shopProducts[0]?.image || categoryImages.services;
@@ -623,11 +1724,33 @@ function App() {
 
   function ListingPage() {
     const title = route.page === 'categorie' ? `${activeCategory?.label || 'Catégorie'}${subcategory && subcategory !== 'Tout voir' ? ` · ${subcategory}` : ''}` : route.page === 'recherche' ? `Résultats pour « ${query} »` : 'Tous les produits';
+    const shopOptions = [...new Map(products.filter(product => product.shopId && product.shopName).map(product => [product.shopId, { id: product.shopId, name: product.shopName }])).values()];
+    const clearFilters = () => {
+      setMinimumPrice('');
+      setMaximumPrice('');
+      setSelectedShop('');
+      setInStockOnly(false);
+      setDeliveryFilter('');
+      setSort('popular');
+    };
     return <div className="page-container listing-page">
       <div className="breadcrumbs"><button type="button" onClick={() => navigate('#/')}>Accueil</button><FontAwesomeIcon icon={faChevronRight} /><span>{title}</span></div>
-      <div className="listing-heading"><div><p className="eyebrow">Le marché SokoTN</p><h1>{title}</h1><p>{listedProducts.length} produit{listedProducts.length > 1 ? 's' : ''} à découvrir</p></div><label className="sort-control">Trier par<select value={sort} onChange={event => setSort(event.target.value)}><option value="popular">Pertinence</option><option value="cheap">Prix croissant</option><option value="expensive">Prix décroissant</option></select></label></div>
+      {catalogStatus === 'demo' && <p className="catalog-demo-banner" role="status">Mode aperçu : les offres sont des exemples et ne peuvent pas être commandées.</p>}
+      <div className="listing-heading"><div><p className="eyebrow">Le marché SokoTN</p><h1>{title}</h1><p>{catalogStatus === 'loading' ? 'Chargement du catalogue…' : `${listedProducts.length} produit${listedProducts.length > 1 ? 's' : ''} à découvrir`}</p></div><label className="sort-control">Trier par<select value={sort} onChange={event => setSort(event.target.value)}><option value="popular">Pertinence</option><option value="cheap">Prix croissant</option><option value="expensive">Prix décroissant</option></select></label></div>
       {route.page === 'categorie' && activeCategory && <div className="subcategory-row">{activeCategory.subcategories.map(child => <button type="button" className={subcategory === child ? 'selected' : ''} key={child} onClick={() => setSubcategory(child)}>{child}</button>)}</div>}
-      <ProductGrid items={listedProducts} />
+      <div className="listing-filters" aria-label="Filtres du catalogue">
+        <label>Prix minimum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans minimum" value={minimumPrice} onChange={event => setMinimumPrice(event.target.value)} /></label>
+        <label>Prix maximum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans maximum" value={maximumPrice} onChange={event => setMaximumPrice(event.target.value)} /></label>
+        <label>Boutique<select value={selectedShop} onChange={event => setSelectedShop(event.target.value)}><option value="">Toutes les boutiques</option>{shopOptions.map(shop => <option value={shop.id} key={shop.id}>{shop.name}</option>)}</select></label>
+        <label>Livraison<select value={deliveryFilter} onChange={event => setDeliveryFilter(event.target.value)}><option value="">Tous les délais</option><option value="same-day">Le jour même</option><option value="scheduled">Délai planifié</option></select></label>
+        <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> En stock</label>
+        <button className="filter-reset" type="button" onClick={clearFilters}>Effacer les filtres</button>
+      </div>
+      <ProductGrid
+        items={listedProducts}
+        emptyTitle={route.page === 'recherche' && !query.trim() ? 'Que recherchez-vous ?' : 'Aucune offre pour ces critères'}
+        emptyMessage={route.page === 'recherche' && !query.trim() ? 'Saisissez un produit, une boutique ou une catégorie dans la barre de recherche.' : 'Modifiez vos filtres ou essayez une autre recherche.'}
+      />
     </div>;
   }
 
@@ -637,16 +1760,40 @@ function App() {
   }
 
   function MessagesPage() {
-    const messageShops = [...SHOPS, ...(profile?.type === 'vendeur' ? [{ id: 'mine', name: profile.shopName || 'Ma boutique', location: profile.shopLocation, aiEnabled: profile.shopAI?.enabled }] : [])];
+    const remoteShops = [...new Map(databaseProducts
+      .filter(product => product.shopId !== profile?.shopId)
+      .map(product => [product.shopId, {
+        id: product.shopId,
+        name: product.shopName,
+        phone: product.shopPhone,
+        location: product.shopLocation,
+        aiEnabled: false
+      }])).values()];
+    const sellerInbox = profile?.type === 'vendeur'
+      ? databaseConversations
+        .filter(conversation => conversation.seller_id === profile.id)
+        .map(conversation => ({
+          id: conversation.id,
+          name: 'Client SokoTN',
+          location: conversation.shops?.location || 'Goma',
+          conversationId: conversation.id
+        }))
+      : [];
+    const messageShops = [...(supabase ? [] : SHOPS), ...remoteShops, ...sellerInbox, ...(profile?.type === 'vendeur' ? [{ id: 'mine', name: profile.shopName || 'Ma boutique', location: profile.shopLocation, aiEnabled: profile.shopAI?.enabled }] : [])];
     const visibleShops = messageShops.filter(shop => `${shop.name} ${shop.location || ''}`.toLocaleLowerCase('fr').includes(messageSearch.toLocaleLowerCase('fr')));
     const activeShop = messageShops.find(shop => shop.id === (route.id || activeConversation));
-    const thread = conversationMessages[activeShop?.id]?.items || [];
-    const unreadFor = shop => conversationMessages[shop.id]?.unread ?? (SHOPS.findIndex(item => item.id === shop.id) === 0 ? 2 : SHOPS.findIndex(item => item.id === shop.id) === 2 ? 1 : 0);
+    const remoteConversation = databaseConversations.find(conversation =>
+      profile?.type === 'vendeur'
+        ? conversation.id === activeShop?.conversationId || conversation.id === activeShop?.id
+        : conversation.shop_id === activeShop?.id
+    );
+    const thread = remoteConversation?.messages || conversationMessages[activeShop?.id]?.items || [];
+    const unreadFor = shop => conversationMessages[shop.id]?.unread ?? (!supabase && SHOPS.findIndex(item => item.id === shop.id) === 0 ? 2 : !supabase && SHOPS.findIndex(item => item.id === shop.id) === 2 ? 1 : 0);
     const hasUnread = shop => unreadFor(shop) > 0;
     const filteredShops = visibleShops.filter(shop => messageFilter === 'all' || (messageFilter === 'unread' && hasUnread(shop)) || (messageFilter === 'orders' && (messageLabels[shop.id] === 'Commandes' || /commande|achat|livraison/i.test(conversationMessages[shop.id]?.items?.at(-1)?.text || ''))) || (messageFilter === 'tagged' && Boolean(messageLabels[shop.id])));
     const toggleTag = shopId => { setEditingTag(current => current === shopId ? '' : shopId); setMessageTagDraft(messageLabels[shopId] || ''); };
     return <div className={`page-container content-page messages-page${activeShop ? ' has-active' : ''}`}><p className="eyebrow">Vos échanges</p><h1>Messagerie</h1><div className="messenger-layout"><aside className="conversation-list"><label className="conversation-search"><FontAwesomeIcon icon={faMagnifyingGlass} /><input aria-label="Rechercher un fournisseur" value={messageSearch} onChange={event => setMessageSearch(event.target.value)} placeholder="Chercher un fournisseur" /></label><div className="message-filter-tabs">{[['all','Toutes'],['unread','Non lues'],['orders','Commandes'],['tagged','Étiquetées']].map(([id,label]) => <button type="button" className={messageFilter === id ? 'active' : ''} key={id} onClick={() => setMessageFilter(id)}>{label}</button>)}</div>{filteredShops.map(shop => <article className={`conversation-preview${activeShop?.id === shop.id ? ' active' : ''}`} key={shop.id}><button type="button" onClick={() => openConversation(shop.id)}><span className="conversation-avatar">{shop.name.slice(0, 1)}</span><span className="conversation-info"><strong>{shop.name}</strong><small>{conversationMessages[shop.id]?.items?.at(-1)?.text || 'Démarrer une discussion'}</small>{messageLabels[shop.id] && <em><FontAwesomeIcon icon={faTag} /> {messageLabels[shop.id]}</em>}</span>{unreadFor(shop) > 0 && <b className="unread-count">{unreadFor(shop)}</b>}</button><button className="tag-conversation" type="button" aria-label={`Ajouter une étiquette à ${shop.name}`} title="Étiqueter la discussion" onClick={() => toggleTag(shop.id)}><FontAwesomeIcon icon={faTag} /></button>{editingTag === shop.id && <form className="tag-editor" onSubmit={event => { event.preventDefault(); setMessageLabels(current => ({ ...current, [shop.id]: messageTagDraft.trim() })); setEditingTag(''); }}><input autoFocus aria-label="Nom de l’étiquette" value={messageTagDraft} onChange={event => setMessageTagDraft(event.target.value)} placeholder="Nom de l’étiquette" /><button type="submit">Enregistrer</button></form>}</article>)}</aside>
-      <section className="conversation-thread">{!activeShop ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Recherchez une boutique dans la liste pour commencer à discuter.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowRight} /></button><span className="conversation-avatar">{activeShop.name.slice(0, 1)}</span><div><strong>{activeShop.name}</strong><small>{activeShop.location || 'Goma'} · {activeShop.id === 'mine' ? (activeShop.aiEnabled ? 'Réponses IA activées' : 'Réponses manuelles') : 'Messagerie boutique'}</small></div>{activeShop.id !== 'mine' && <button type="button" className="thread-tag" onClick={() => toggleTag(activeShop.id)}><FontAwesomeIcon icon={faTag} /> {messageLabels[activeShop.id] || 'Étiqueter'}</button>}</header><div className="thread-messages">{thread.length ? thread.map((message, index) => <p className={`chat-bubble ${message.role}`} key={`${message.at}-${index}`}>{message.text}{message.ai && <small>Assistant IA de la boutique</small>}</p>) : <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><p>Envoyez un message à cette boutique. {activeShop.id === 'mine' && activeShop.aiEnabled ? 'Son assistant IA répond automatiquement.' : ''}</p></div>}</div><form className="thread-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} placeholder="Écrire un message…" aria-label="Message" /><button type="submit" aria-label="Envoyer le message"><FontAwesomeIcon icon={faPaperPlane} /></button></form></>}</section></div></div>;
+      <section className="conversation-thread">{!activeShop ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Recherchez une boutique dans la liste pour commencer à discuter.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowRight} /></button><span className="conversation-avatar">{activeShop.name.slice(0, 1)}</span><div><strong>{activeShop.name}</strong><small>{activeShop.location || 'Goma'} · Messagerie boutique</small></div>{activeShop.id !== 'mine' && <button type="button" className="thread-tag" onClick={() => toggleTag(activeShop.id)}><FontAwesomeIcon icon={faTag} /> {messageLabels[activeShop.id] || 'Étiqueter'}</button>}</header><div className="thread-messages">{thread.length ? thread.map((message, index) => <p className={`chat-bubble ${message.role}`} key={`${message.at}-${index}`}>{message.text}{message.ai && <small>Réponse automatique</small>}</p>) : <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><p>Envoyez un message à cette boutique. Les réponses automatiques ne sont pas disponibles sur le serveur.</p></div>}</div><form className="thread-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} placeholder="Écrire un message…" aria-label="Message" /><button type="submit" aria-label="Envoyer le message"><FontAwesomeIcon icon={faPaperPlane} /></button></form></>}</section></div></div>;
   }
 
   function CartPage() {
@@ -658,20 +1805,35 @@ function App() {
       return shops;
     }, {})).reduce((sum, shop) => sum + (shop.hasStandardDelivery ? CONFIG.deliveryFees.standard : CONFIG.deliveryFees.sameDay), 0);
     return <div className="page-container content-page"><p className="eyebrow">Votre commande</p><h1>Mon panier <span className="title-count">{cartCount}</span></h1>
-      {!cartProducts.length ? <div className="empty-state"><FontAwesomeIcon icon={faShoppingCart} /><h3>Votre panier est vide</h3><p>Parcourez les produits et ajoutez vos coups de cœur.</p><button className="button button-primary" type="button" onClick={() => navigate('#/')}>Explorer le marché</button></div> :
-        <div className="cart-layout"><div className="cart-lines">{cartProducts.map(({ product, qty }) => <article className="cart-line" key={product.id}><img src={unsplash(product.image || categoryImages.services, 300)} alt={product.name} /><div className="cart-line-info"><strong>{product.name}</strong><span>{priceLabel(product.price)} · {money(product.price)}</span><small>{product.delivery?.sameDay ? 'Livraison le jour même' : `Délai : ${product.delivery?.min || 1} à ${product.delivery?.max || 1} jours`}</small><div className="quantity-control"><button type="button" aria-label="Retirer une unité" onClick={() => changeQuantity(product.id, -1)}><FontAwesomeIcon icon={faMinus} /></button><span>{qty}</span><button type="button" aria-label="Ajouter une unité" onClick={() => changeQuantity(product.id, 1)}><FontAwesomeIcon icon={faPlus} /></button></div></div><button className="remove-line" type="button" onClick={() => setCart(current => current.filter(item => item.id !== product.id))}>Supprimer</button></article>)}</div>
-          <aside className="order-summary"><h2>Récapitulatif</h2><div><span>Sous-total</span><strong>{priceLabel(total)} · {money(total)}</strong></div><div><span>Livraison estimée</span><span>{money(shippingFee)}</span></div><div className="summary-total"><span>Total</span><strong>{priceLabel(total + shippingFee)} · {money(total + shippingFee)}</strong></div>
-          <form className="checkout-form" onSubmit={event => { event.preventDefault(); setCheckout(current => ({ ...current, paymentStage: cashOnDelivery ? 'cash-confirmed' : current.paymentStage === 'ready' ? 'pending' : 'ready' })); }}>
-              <h3>Livraison à domicile</h3><label>Nom complet<input required autoComplete="name" placeholder="Nom du destinataire" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label><label>Téléphone de contact<input required type="tel" autoComplete="tel" placeholder="+243…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
-              <label>Quartier<select required value={checkout.quartier} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))}><option value="">Choisir un quartier</option>{QUARTIERS.map(area => <option key={area.name}>{area.name}</option>)}</select></label>
-              <label>Adresse<input required placeholder="Avenue, numéro, commune" value={checkout.address} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label><label>Repère à proximité<input required placeholder="École, pharmacie, arrêt…" value={checkout.landmark} onChange={event => setCheckout(current => ({ ...current, landmark: event.target.value }))} /></label>
-              <button className="button button-outline" type="button" onClick={useDeviceLocation}><FontAwesomeIcon icon={faLocationDot} /> Utiliser ma position</button>
-              <h3>Mode de paiement</h3><div className="payment-options"><label><input type="radio" name="payment" checked={!cashOnDelivery} onChange={() => setCashOnDelivery(false)} /> Mobile Money avec Getapay</label><label><input type="radio" name="payment" checked={cashOnDelivery} onChange={() => setCashOnDelivery(true)} /> Cash à la livraison</label></div>
-              {!cashOnDelivery && <label>Opérateur<select value={checkout.operator} onChange={event => setCheckout(current => ({ ...current, operator: event.target.value }))}>{OPERATORS.map(operator => <option value={operator.id} key={operator.id}>{operator.name}</option>)}</select></label>}
-              <button className="button button-primary" type="submit"><FontAwesomeIcon icon={cashOnDelivery ? faTruckFast : faCreditCard} /> {cashOnDelivery ? 'Confirmer la commande · paiement cash' : checkout.paymentStage === 'ready' ? `Simuler le paiement ${money(total + shippingFee)} avec Getapay` : 'Continuer avec Getapay'}</button>
-              {checkout.paymentStage === 'cash-confirmed' && <p className="checkout-confirmation">Commande enregistrée en démonstration. Préparez le paiement cash à la livraison.</p>}
-              {!cashOnDelivery && checkout.paymentStage !== 'form' && <p className="demo-disclaimer">{checkout.paymentStage === 'pending' ? 'Demande Getapay en attente de validation opérateur (simulation).' : 'Paiement de démonstration : l’intégration réelle nécessite les identifiants API Getapay côté serveur.'}</p>}
-              <small className="rate-note">Taux de conversion SokoTN : 1 USD = {USD_RATE.toLocaleString('fr-FR')} FC. Le montant débité reste en FC.</small>
+      {!cartProducts.length ? <div className="empty-state"><FontAwesomeIcon icon={faShoppingCart} /><h3>Votre panier est vide</h3><p>Parcourez les produits disponibles et ajoutez vos coups de cœur.</p><button className="button button-primary" type="button" onClick={() => navigate('#/')}>Explorer le marché</button></div> :
+        <div className="cart-layout">
+          <div className="cart-lines">{cartProducts.map(({ product, qty }) => <article className="cart-line" key={product.id}>
+            <img src={productImageSource(product.image || categoryImages.services, 300)} alt={product.name} />
+            <div className="cart-line-info"><strong>{product.name}</strong><span>{priceLabel(product.price)} · {money(product.price)}</span><small>{product.delivery?.sameDay ? 'Livraison le jour même' : `Délai : ${product.delivery?.min || 1} à ${product.delivery?.max || 1} jours`}</small><div className="quantity-control"><button type="button" aria-label="Retirer une unité" onClick={() => changeQuantity(product.id, -1)}><FontAwesomeIcon icon={faMinus} /></button><span>{qty}</span><button type="button" aria-label="Ajouter une unité" onClick={() => changeQuantity(product.id, 1)}><FontAwesomeIcon icon={faPlus} /></button></div></div>
+            <button className="remove-line" type="button" onClick={() => removeFromCart(product.id)}>Supprimer</button>
+          </article>)}</div>
+          <aside className="order-summary">
+            <h2>Récapitulatif</h2>
+            <div><span>Sous-total</span><strong>{priceLabel(total)} · {money(total)}</strong></div>
+            <div><span>Livraison estimée</span><span>{money(shippingFee)}</span></div>
+            <small className="shipping-note">Calculée par boutique selon le délai affiché. Confirmez le montant final avant la livraison.</small>
+            <div className="summary-total"><span>Total estimé</span><strong>{priceLabel(total + shippingFee)} · {money(total + shippingFee)}</strong></div>
+            <form className="checkout-form" onSubmit={event => submitCheckout(event, { orderSubmitting, setNotice, supabase, profile, cartProducts, setDatabaseOrders, setDatabaseNotifications, setOrderSubmitting, checkout, cashOnDelivery, setCheckout, setCart })}>
+              <h3>Livraison à domicile</h3>
+              <label>Nom complet<input required autoComplete="name" placeholder="Nom du destinataire" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label>
+              <label>Téléphone de contact<input required type="tel" autoComplete="tel" placeholder="+243…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
+              <label>Quartier à Goma<input required autoComplete="address-level3" placeholder="Saisissez votre quartier" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} /></label>
+              <label>Adresse<input required autoComplete="street-address" placeholder="Avenue, numéro, commune" value={checkout.address} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label>
+              <label>Repère à proximité<input required placeholder="École, pharmacie, arrêt…" value={checkout.landmark} onChange={event => setCheckout(current => ({ ...current, landmark: event.target.value }))} /></label>
+              <button className="button button-outline" type="button" onClick={useDeviceLocation}><FontAwesomeIcon icon={faLocationDot} /> Utiliser ma position comme repère</button>
+              <h3>Mode de paiement</h3>
+              <div className="payment-options">
+                <p className="payment-unavailable"><strong>Mobile Money</strong><span>Pas encore disponible : le paiement Getapay n’est pas connecté.</span></p>
+                <label><input type="radio" name="payment" checked={cashOnDelivery} onChange={() => setCashOnDelivery(true)} /> Cash à la livraison</label>
+              </div>
+              <button className="button button-primary" type="submit" disabled={orderSubmitting}><FontAwesomeIcon icon={faTruckFast} /> {orderSubmitting ? 'Enregistrement…' : 'Commander · paiement cash à la livraison'}</button>
+              {checkout.paymentStage === 'cash-confirmed' && <p className="checkout-confirmation" role="status">Commande enregistrée. Préparez le paiement cash à la livraison. Le statut est visible dans votre espace.</p>}
+              <small className="rate-note">Taux de conversion SokoTN : 1 USD = {USD_RATE.toLocaleString('fr-FR')} FC. Le montant de la commande est calculé en FC.</small>
             </form>
           </aside>
         </div>}
@@ -679,42 +1841,247 @@ function App() {
   }
 
   function AccountPage() {
+    const sellerProducts = profile?.type === 'vendeur'
+      ? databaseProducts.filter(item => item.shopId === profile.shopId)
+      : [];
     if (profile) return <div className="page-container content-page account-page"><p className="eyebrow">Espace personnel</p><h1>Bonjour {profile.name}</h1>
-      <div className="profile-card"><div className="profile-avatar">{profile.profilePhoto ? <img src={profile.profilePhoto} alt="Photo de profil" /> : <FontAwesomeIcon icon={profile.type === 'vendeur' ? faStore : faUser} />}</div><div><strong>{profile.name}</strong><span>{profile.email}</span><span className="role-pill">{profile.type === 'vendeur' ? 'Compte vendeur' : 'Compte client'}</span></div><button className="button button-outline" type="button" onClick={() => setProfileEditing(editing => !editing)}>{profileEditing ? 'Fermer la modification' : 'Modifier mon profil'}</button><button className="button button-outline" type="button" onClick={() => { setProfile(null); setNotice('Vous êtes déconnecté.'); }}>Se déconnecter</button></div>
-      {profileEditing && <form className="profile-edit-form" onSubmit={async event => { event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement); const newPassword = String(form.get('newPassword') || ''); const confirmPassword = String(form.get('confirmPassword') || ''); if (newPassword && (newPassword.length < 8 || newPassword !== confirmPassword)) { setNotice(newPassword.length < 8 ? 'Le nouveau mot de passe doit contenir au moins 8 caractères.' : 'Les deux mots de passe ne correspondent pas.'); return; } try { const photoFile = form.get('profilePhoto'); const profilePhoto = await readStoryPhoto(photoFile); setProfile(current => ({ ...current, name: String(form.get('name') || '').trim(), phone: String(form.get('phone') || '').trim(), homeAddress: String(form.get('homeAddress') || '').trim(), ...(profile.type === 'vendeur' ? { shopName: String(form.get('shopName') || '').trim(), shopPhone: String(form.get('shopPhone') || '').trim(), shopAddress: String(form.get('shopAddress') || '').trim(), shopLocation: 'Goma', shopCategory: String(form.get('shopCategory') || '').trim(), shopDescription: String(form.get('shopDescription') || '').trim(), shopServices: String(form.get('shopServices') || '').trim() } : {}), ...(profilePhoto ? { profilePhoto } : {}) })); setProfileEditing(false); setNotice(newPassword ? 'Profil modifié. Le changement de mot de passe nécessite le service sécurisé.' : 'Profil modifié.'); formElement.reset(); } catch (error) { setNotice(error.message); } }}><div className="form-section-heading"><span className="account-icon"><FontAwesomeIcon icon={faUser} /></span><div><h2>Modifier mon profil</h2><p>Mettez à jour vos coordonnées et votre photo.</p></div></div><div className="profile-form-grid"><label>Nom complet<input name="name" required defaultValue={profile.name} autoComplete="name" /></label><label>Téléphone<input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" placeholder="+243…" /></label><label className="profile-photo-field">Photo de profil<input name="profilePhoto" type="file" accept="image/*" /></label><label className="profile-address-field">Adresse de domicile<input name="homeAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère · Goma" /></label>{profile.type === 'vendeur' && <><label>Nom de la boutique<input name="shopName" required defaultValue={profile.shopName || ''} /></label><label>Téléphone de la boutique<input name="shopPhone" type="tel" defaultValue={profile.shopPhone || ''} /></label><label>Adresse de la boutique<input name="shopAddress" defaultValue={profile.shopAddress || ''} placeholder="Adresse et repère à Goma" /></label><label>Catégorie<select name="shopCategory" defaultValue={profile.shopCategory || ''}><option value="">Choisir une catégorie</option>{CATEGORIES.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label><label className="profile-address-field">Présentation de la boutique<textarea name="shopDescription" rows="3" defaultValue={profile.shopDescription || ''} /></label><label className="profile-address-field">Services proposés<textarea name="shopServices" rows="2" defaultValue={profile.shopServices || ''} /></label></>}</div><details className="password-edit"><summary>Changer mon mot de passe</summary><div className="profile-form-grid"><label>Nouveau mot de passe<input name="newPassword" type="password" minLength="8" autoComplete="new-password" placeholder="8 caractères minimum" /></label><label>Confirmer le mot de passe<input name="confirmPassword" type="password" minLength="8" autoComplete="new-password" placeholder="Répéter le mot de passe" /></label></div><small>La modification réelle du mot de passe sera activée avec la connexion sécurisée.</small></details><div className="profile-form-actions"><button className="button button-primary" type="submit">Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setProfileEditing(false)}>Annuler</button></div></form>}
+      <div className="profile-card"><div className="profile-avatar">{profile.profilePhoto ? <img src={profile.profilePhoto} alt="Photo de profil" /> : <FontAwesomeIcon icon={profile.type === 'vendeur' ? faStore : faUser} />}</div><div><strong>{profile.name}</strong><span>{profile.email}</span><span className="role-pill">{profile.type === 'vendeur' ? 'Compte vendeur' : 'Compte client'}</span></div><button className="button button-outline" type="button" onClick={() => { setProfileSyncStatus('idle'); setProfileEditing(editing => !editing); }}>{profileEditing ? 'Fermer la modification' : 'Modifier mon profil'}</button><button className="button button-outline" type="button" onClick={signOutAccount}>Se déconnecter</button></div>
+      {profileEditing && <form className="profile-edit-form" onSubmit={async event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const newPassword = String(form.get('newPassword') || '');
+        const confirmPassword = String(form.get('confirmPassword') || '');
+        if (newPassword && (newPassword.length < 8 || newPassword !== confirmPassword)) {
+          setNotice(newPassword.length < 8 ? 'Le nouveau mot de passe doit contenir au moins 8 caractères.' : 'Les deux mots de passe ne correspondent pas.');
+          return;
+        }
+        if (!supabase) {
+          setNotice('Connectez-vous à Supabase pour enregistrer les modifications du profil.');
+          return;
+        }
+        try {
+          if (newPassword) {
+            const { error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) throw error;
+          }
+          const photoFile = form.get('profilePhoto');
+          const profilePhoto = await readStoryPhoto(photoFile);
+          const nextProfile = {
+            ...profile,
+            name: String(form.get('name') || '').trim(),
+            phone: String(form.get('phone') || '').trim(),
+            homeAddress: String(form.get('homeAddress') || '').trim(),
+            ...(profile.type === 'vendeur' ? {
+              shopName: String(form.get('shopName') || '').trim(),
+              shopPhone: String(form.get('shopPhone') || '').trim(),
+              shopAddress: String(form.get('shopAddress') || '').trim(),
+              shopLocation: 'Goma',
+              shopCategory: String(form.get('shopCategory') || '').trim(),
+              shopDescription: String(form.get('shopDescription') || '').trim(),
+              shopServices: String(form.get('shopServices') || '').trim()
+            } : {}),
+            ...(profilePhoto ? { profilePhoto } : {})
+          };
+          profileSaveRequested.current = true;
+          setProfileSyncStatus('saving');
+          setProfile(nextProfile);
+          setNotice(newPassword ? 'Mot de passe modifié. Enregistrement du profil en cours…' : 'Enregistrement du profil en cours…');
+        } catch (error) {
+          console.error('Impossible de modifier le profil ou le mot de passe.', error);
+          setNotice(error.message || 'Les modifications du profil ont échoué.');
+        }
+      }}>
+        <div className="form-section-heading"><span className="account-icon"><FontAwesomeIcon icon={faUser} /></span><div><h2>Modifier mon profil</h2><p>Mettez à jour vos coordonnées et votre photo.</p></div></div>
+        <div className="profile-form-grid">
+          <label>Nom complet<input name="name" required defaultValue={profile.name} autoComplete="name" /></label>
+          <label>Téléphone<input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" placeholder="+243…" /></label>
+          <label className="profile-photo-field">Photo de profil<input name="profilePhoto" type="file" accept="image/*" /></label>
+          <label className="profile-address-field">Adresse de domicile<input name="homeAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère · Goma" /></label>
+          {profile.type === 'vendeur' && <>
+            <label>Nom de la boutique<input name="shopName" required defaultValue={profile.shopName || ''} /></label>
+            <label>Téléphone de la boutique<input name="shopPhone" type="tel" defaultValue={profile.shopPhone || ''} /></label>
+            <label>Adresse de la boutique<input name="shopAddress" defaultValue={profile.shopAddress || ''} placeholder="Adresse et repère à Goma" /></label>
+            <label>Catégorie<select name="shopCategory" defaultValue={profile.shopCategory || ''}><option value="">Choisir une catégorie</option>{CATEGORIES.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}</select></label>
+            <label className="profile-address-field">Présentation de la boutique<textarea name="shopDescription" rows="3" defaultValue={profile.shopDescription || ''} /></label>
+            <label className="profile-address-field">Services proposés<textarea name="shopServices" rows="2" defaultValue={profile.shopServices || ''} /></label>
+          </>}
+        </div>
+        <details className="password-edit"><summary>Changer mon mot de passe</summary><div className="profile-form-grid"><label>Nouveau mot de passe<input name="newPassword" type="password" minLength="8" autoComplete="new-password" placeholder="8 caractères minimum" /></label><label>Confirmer le mot de passe<input name="confirmPassword" type="password" minLength="8" autoComplete="new-password" placeholder="Répéter le mot de passe" /></label></div><small>Le changement est appliqué directement par Supabase Auth.</small></details>
+        <p className={`profile-save-status ${profileSyncStatus}`} role="status" aria-live="polite">{profileSyncStatus === 'saving' ? 'Enregistrement de vos informations…' : profileSyncStatus === 'error' ? 'Échec de l’enregistrement. Corrigez les champs ou réessayez.' : profileSyncStatus === 'saved' ? 'Modifications enregistrées.' : ''}</p>
+        <div className="profile-form-actions"><button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setProfileEditing(false)}>Annuler</button></div>
+      </form>}
       {profile.type === 'vendeur' ? <section className="seller-dashboard">
-        <div className="section-heading"><div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2></div></div><p className="page-intro">{profile.shopLocation} · {profile.shopPhone}</p><p className="page-intro">Gérez vos produits, vos stories, vos délais, votre certification et les réponses de votre assistant.</p>
-        <section className="certification-card"><div><span className="eyebrow">Certification SokoTN</span><strong>{certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Demande en cours d’examen' : 'Boutique non certifiée'}</strong><small>Le badge bleu apparaît après vérification de vos informations commerciales.</small></div><span className="certification-indicator"><FontAwesomeIcon icon={faCircleCheck} /></span><form onSubmit={event => { event.preventDefault(); setCertification('review'); setNotice('Demande de certification envoyée pour examen.'); }}><label>Numéro d’enregistrement<input required placeholder="Numéro ou référence officielle" /></label><button className="button button-outline" type="submit" disabled={certification === 'review' || certification === 'certified'}>{certification === 'none' ? 'Demander le badge bleu' : certification === 'review' ? 'Examen en cours' : 'Certification validée'}</button></form></section>
+        <div className="section-heading"><div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2></div></div><p className="page-intro">{profile.shopLocation} · {profile.shopPhone}</p><p className="page-intro">Gérez vos produits, vos stories et les informations de votre boutique.</p>
+        <section className="certification-card"><div><span className="eyebrow">Certification SokoTN</span><strong>{certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Demande en cours d’examen' : 'Boutique non certifiée'}</strong><small>Le badge bleu apparaît après vérification de vos informations commerciales.</small></div><span className="certification-indicator"><FontAwesomeIcon icon={faCircleCheck} /></span><form onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}><label>Numéro d’enregistrement<input name="businessId" required defaultValue={profile.shopBusinessId || ''} placeholder="Numéro ou référence officielle" /></label><button className="button button-outline" type="submit" disabled={certification === 'review' || certification === 'certified'}>{certification === 'none' ? 'Demander le badge bleu' : certification === 'review' ? 'Examen en cours' : 'Certification validée'}</button></form></section>
 
-        <section className="seller-ai-settings"><div><p className="eyebrow">Assistant de la boutique</p><h3>Répondre automatiquement aux clients</h3><p>Décrivez vos produits, services, délais, horaires et règles de confidentialité pour guider les réponses de démonstration.</p></div><label className="ai-toggle"><input type="checkbox" checked={Boolean(profile.shopAI?.enabled)} onChange={event => setProfile(current => ({ ...current, shopAI: { ...current.shopAI, enabled: event.target.checked } }))} /> Activer les réponses IA dans la messagerie</label><label>Produits, services, livraison et politiques<textarea rows="4" value={profile.shopAI?.instructions || ''} onChange={event => setProfile(current => ({ ...current, shopAI: { ...current.shopAI, instructions: event.target.value } }))} placeholder="Ex. Livraison à Goma, ouvert de 8 h à 18 h, retours sous 3 jours…" /></label><label>Confidentialité des données<textarea rows="2" value={profile.shopAI?.policy || ''} onChange={event => setProfile(current => ({ ...current, shopAI: { ...current.shopAI, policy: event.target.value } }))} placeholder="Expliquez comment vous utilisez les données client…" /></label></section>
+        <section className="seller-ai-settings"><div><p className="eyebrow">Messagerie</p><h3>Répondez aux clients dans vos conversations</h3><p>Les réponses automatiques ne sont pas connectées au serveur. Pour le moment, les messages doivent être traités manuellement.</p></div><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Ouvrir la messagerie<FontAwesomeIcon icon={faArrowRight} /></button></section>
 
-        <form className="story-publish" onSubmit={async event => { event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement); const item = products.find(product => product.id === form.get('product')); const file = form.get('photo'); try { const photo = await readStoryPhoto(file); if (!photo && !item) { setNotice('Ajoutez une photo ou choisissez un produit.'); return; } const story = { id: `story-${Date.now()}`, shopId: 'mine', shopName: profile.shopName || profile.name, profilePhoto: profile.profilePhoto || '', image: photo || item.image || categoryImages.services, text: String(form.get('text')).trim() || item?.name || 'Nouveauté du jour', productId: item?.id, createdAt: Date.now() }; setStories(current => [story, ...current]); formElement.reset(); setNotice('Story publiée. Elle est visible pendant 5 secondes par séquence.'); } catch (error) { setNotice(error.message); } }}><div className="story-form-heading"><span className="story-form-icon"><FontAwesomeIcon icon={faWandMagicSparkles} /></span><div><h3>Publier une story</h3><small>Partagez une nouveauté de votre boutique.</small></div></div><label>Photo de la story<input name="photo" type="file" accept="image/*" /><small>Image compressée automatiquement. Maximum 8 Mo.</small></label><label>Message court<input name="text" maxLength="100" placeholder="Ex. Nouveau stock disponible" /></label><label>Produit associé<select name="product"><option value="">Choisir un produit (facultatif si photo)</option>{customProducts.filter(item => item.shopId === 'mine').map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><button className="button button-primary" type="submit"><FontAwesomeIcon icon={faPlus} /> Publier la story</button></form>
+        <form className="story-publish" onSubmit={event => publishStory(event, { supabase, profile, databaseProducts, setNotice, readStoryPhoto, imageSource, categoryImages, setStories })}><div className="story-form-heading"><span className="story-form-icon"><FontAwesomeIcon icon={faWandMagicSparkles} /></span><div><h3>Publier une story</h3><small>Partagez une nouveauté de votre boutique.</small></div></div><label>Photo de la story<input name="photo" type="file" accept="image/*" /><small>Image compressée automatiquement. Maximum 8 Mo.</small></label><label>Message court<input name="text" maxLength="100" placeholder="Ex. Nouveau stock disponible" /></label><label>Produit associé<select name="product"><option value="">Choisir un produit (facultatif si photo)</option>{databaseProducts.filter(item => item.shopId === profile.shopId).map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><button className="button button-primary" type="submit"><FontAwesomeIcon icon={faPlus} /> Publier la story</button></form>
 
-        <form className="seller-product-form" onSubmit={submitProduct}><h3>Publier un produit</h3><label>Nom du produit<input name="name" required placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat">{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix (FC)<input name="price" type="number" min="1" required placeholder="Ex. 25000" /></label><label>Stock<input name="stock" type="number" min="1" defaultValue="1" /></label></div><label>Description<textarea name="description" rows="3" placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" placeholder="URLs de photos séparées par des virgules" /><small>Ajoutez plusieurs vues ou couleurs pour la galerie du produit.</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked /> Le jour même</label><label><input type="radio" name="delivery" value="custom" /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue="2" /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue="3" /><span>jours</span></fieldset><button className="button button-primary" type="submit">Publier dans le catalogue</button></form>
-        <div className="seller-product-list"><h3>Mes produits publiés</h3>{customProducts.filter(item => item.shopId === 'mine').map(item => <p key={item.id}>{item.name} · {priceLabel(item.price)} · {item.delivery?.sameDay ? 'Jour même' : `Délai : ${item.delivery?.min} à ${item.delivery?.max} jours`}</p>)}</div>
+        <form className="seller-product-form" onSubmit={submitProduct}><h3>Publier un produit</h3><label>Nom du produit<input name="name" required placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat">{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix (FC)<input name="price" type="number" min="1" required placeholder="Ex. 25000" /></label><label>Stock<input name="stock" type="number" min="1" defaultValue="1" /></label></div><label>Description<textarea name="description" rows="3" placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" type="file" accept="image/*" multiple /><small>Ajoutez jusqu’à deux photos du produit. Maximum 8 Mo par photo.</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked /> Le jour même</label><label><input type="radio" name="delivery" value="custom" /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue="2" /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue="3" /><span>jours</span></fieldset><button className="button button-primary" type="submit">Publier dans le catalogue</button></form>
+        <div className="seller-product-list"><h3>Mon inventaire ({sellerProducts.length})</h3>{catalogStatus === 'loading' ? <p role="status">Chargement de l’inventaire…</p> : catalogStatus === 'error' ? <p role="alert">Impossible de charger l’inventaire. Réessayez après avoir vérifié la connexion Supabase.</p> : sellerProducts.length ? sellerProducts.map(item => <form className="seller-inventory-item" key={item.id} onSubmit={event => saveSellerInventory(event, item)}><strong>{item.name}</strong><label>Prix (FC)<input name="price" type="number" min="1" step="1" required defaultValue={item.price} /></label><label>Stock<input name="stock" type="number" min="0" step="1" required defaultValue={item.stock ?? 0} /></label><div><button className="button button-outline" name="action" value="save" type="submit">Enregistrer</button><button className="inventory-archive" name="action" value="archive" type="submit">Archiver</button></div></form>) : <p>Aucun produit publié pour cette boutique. Ajoutez une offre avec le formulaire ci-dessus.</p>}</div>
       </section> : <div className="seller-invite"><FontAwesomeIcon icon={faStore} /><div><strong>Vous vendez aussi ?</strong><p>Créez un espace vendeur pour présenter vos produits sur SokoTN.</p></div><button className="button button-outline" type="button" onClick={() => { setProfile(null); setAccountType('vendeur'); setAccountMode('register'); }}>Créer un compte vendeur</button></div>}
-      <p className="demo-disclaimer">Compte de démonstration : le profil reste sur cet appareil. La vraie authentification et les réponses d’IA nécessitent un service serveur.</p></div>;
-    return <div className="page-container content-page account-page"><div className="account-card"><div className="account-intro"><span className="account-icon"><FontAwesomeIcon icon={faUserPlus} /></span><p className="eyebrow">Rejoignez SokoTN</p><h1>{accountMode === 'register' ? 'Créez votre compte' : 'Heureux de vous revoir'}</h1><p>Accédez à vos commandes, enregistrez vos favoris ou ouvrez votre boutique.</p><img src={unsplash('photo-1556742049-0cfed4f6a45d', 900)} alt="" /></div>
-        <div className="account-form-wrap"><div className="account-tabs"><button type="button" className={accountMode === 'register' ? 'active' : ''} onClick={() => setAccountMode('register')}>Créer un compte</button><button type="button" className={accountMode === 'login' ? 'active' : ''} onClick={() => setAccountMode('login')}>Se connecter</button></div>
-          <div className="role-selector" aria-label="Type de compte"><button type="button" className={accountType === 'client' ? 'active' : ''} onClick={() => setAccountType('client')}><FontAwesomeIcon icon={faUser} /> Client</button><button type="button" className={accountType === 'vendeur' ? 'active' : ''} onClick={() => setAccountType('vendeur')}><FontAwesomeIcon icon={faStore} /> Vendeur</button></div>
-          <form className="account-form" onSubmit={submitAccount}>
-            {accountMode === 'register' && <><label className="account-field-full">Nom complet<input name="name" autoComplete="name" required placeholder="Votre nom" /></label><label>Téléphone<input name="phone" type="tel" autoComplete="tel" required placeholder="+243…" /></label>{accountType === 'client' && <label>Adresse de domicile<input name="homeAddress" placeholder="Adresse et repère · Goma" /></label>}</>}
-            {accountMode === 'register' && accountType === 'vendeur' && <><div className="account-field-full form-section-heading"><span className="account-icon"><FontAwesomeIcon icon={faStore} /></span><div><h2>Informations de la boutique</h2><p>Ces informations seront visibles sur votre vitrine.</p></div></div><label>Nom de la boutique<input name="shopName" required placeholder="Ex. Boutique du Centre" /></label><label>Téléphone de la boutique<input name="shopPhone" type="tel" required placeholder="+243…" /></label><label>Catégorie<select name="shopCategory" required defaultValue=""><option value="" disabled>Choisir une catégorie</option>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Adresse à Goma<input name="shopAddress" required placeholder="Adresse et repère" /></label><input type="hidden" name="shopLocation" value="Goma" /><label className="account-field-full">Présentation de la boutique<textarea name="shopDescription" rows="3" required placeholder="Présentez vos produits, votre expérience et vos horaires…" /></label><label className="account-field-full">Services proposés<textarea name="shopServices" rows="2" placeholder="Livraison, commandes personnalisées, réparation…" /></label><label className="account-field-full">Numéro d’enregistrement (facultatif)<input name="shopBusinessId" placeholder="Référence commerciale" /></label></>}
-            <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label><label className="account-field-full">Mot de passe<input name="password" type="password" autoComplete={accountMode === 'register' ? 'new-password' : 'current-password'} minLength="8" required placeholder="8 caractères minimum" /></label><button className="button button-primary account-field-full" type="submit">{accountMode === 'register' ? `Créer mon compte ${accountType}` : 'Se connecter'}<FontAwesomeIcon icon={faArrowRight} /></button>
-          </form>
-          <p className="demo-disclaimer">Prototype : les mots de passe ne sont pas transmis ni enregistrés. La connexion réelle nécessitera un service d’authentification sécurisé.</p>
-        </div></div></div>;
+      <OrderHistory />
+      <p className="demo-disclaimer">Compte et boutique gérés avec Supabase. Le paiement Mobile Money et les réponses automatiques ne sont pas encore disponibles.</p></div>;
+
+    return <div className="auth-page">
+      <div className="auth-layout">
+        <aside className="auth-hero" style={{ backgroundImage: `url("${unsplash('photo-1556742049-0cfed4f6a45d', 1400)}")` }}>
+          <a className="auth-brand" href="#/" aria-label="SokoTN, accueil"><img src={logo} alt="SokoTN" /></a>
+          <div className="auth-hero-copy">
+            <span className="auth-location"><FontAwesomeIcon icon={faLocationDot} /> Goma, RDC <i /> Le marché local</span>
+            <p className="auth-kicker">ACHETEZ LOCAL. AVANCEZ ENSEMBLE.</p>
+            <h1>Le commerce local,<br /><em>autrement.</em></h1>
+            <p className="auth-hero-description">Découvrez les boutiques près de chez vous, échangez avec les vendeurs et trouvez ce qu’il vous faut, simplement.</p>
+          </div>
+          <div className="auth-hero-footer">
+            <span className="auth-trust-mark"><FontAwesomeIcon icon={faCircleCheck} /></span>
+            <span><strong>Le marché de Goma à portée de main</strong><small>Une expérience pensée pour les achats du quotidien.</small></span>
+          </div>
+        </aside>
+
+        <section className="auth-panel" aria-labelledby="auth-title">
+          <div className="auth-panel-top">
+            <a className="auth-mobile-brand" href="#/" aria-label="Retour à l’accueil SokoTN"><img src={logo} alt="SokoTN" /></a>
+            <a className="auth-back-link" href="#/"><FontAwesomeIcon icon={faArrowRight} /> Retour au marché</a>
+          </div>
+          <div className="auth-panel-body">
+            <div className="auth-heading">
+              <p className="auth-eyebrow">{accountMode === 'register' ? 'BIENVENUE DANS LA COMMUNAUTÉ' : 'VOTRE ESPACE SOKOTN'}</p>
+              <h2 id="auth-title">{accountMode === 'register' ? 'Créez votre compte' : 'Heureux de vous revoir'}</h2>
+              <p>{accountMode === 'register' ? 'Quelques informations et vous êtes prêt à découvrir le marché.' : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
+            </div>
+
+            <div className="auth-tabs" aria-label="Choisir une action">
+              <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => setAccountMode('register')}>Créer un compte</button>
+              <button type="button" aria-pressed={accountMode === 'login'} className={accountMode === 'login' ? 'active' : ''} onClick={() => setAccountMode('login')}>Se connecter</button>
+            </div>
+
+            {accountMode === 'register' && <div className="auth-role-block">
+              <p>Je souhaite rejoindre SokoTN comme</p>
+              <div className="role-selector" aria-label="Type de compte">
+                <button type="button" aria-pressed={accountType === 'client'} className={accountType === 'client' ? 'active' : ''} onClick={() => setAccountType('client')}>
+                  <FontAwesomeIcon icon={faUser} /><span><strong>Client</strong><small>Acheter et découvrir</small></span>
+                </button>
+                <button type="button" aria-pressed={accountType === 'vendeur'} className={accountType === 'vendeur' ? 'active' : ''} onClick={() => setAccountType('vendeur')}>
+                  <FontAwesomeIcon icon={faStore} /><span><strong>Vendeur</strong><small>Présenter ma boutique</small></span>
+                </button>
+              </div>
+            </div>}
+
+            <form className="account-form auth-form" onSubmit={submitAccount}>
+              {accountMode === 'register' && <>
+                <label>Nom complet<input name="name" autoComplete="name" required placeholder="Votre nom" /></label>
+                <label>Téléphone<input name="phone" type="tel" autoComplete="tel" required placeholder="+243…" /></label>
+                {accountType === 'client' && <label className="account-field-full"><span>Adresse de domicile <small className="auth-optional">Facultatif</small></span><input name="homeAddress" autoComplete="street-address" placeholder="Adresse et repère · Goma" /></label>}
+              </>}
+
+              {accountMode === 'register' && accountType === 'vendeur' && <div className="auth-seller-fields account-field-full">
+                <div className="auth-section-title"><span><FontAwesomeIcon icon={faStore} /></span><div><strong>Votre boutique</strong><small>Ces informations seront visibles sur votre vitrine.</small></div></div>
+                <div className="auth-form-grid">
+                  <label>Nom de la boutique<input name="shopName" required placeholder="Ex. Boutique du Centre" /></label>
+                  <label>Téléphone de la boutique<input name="shopPhone" type="tel" required placeholder="+243…" /></label>
+                  <label>Catégorie<select name="shopCategory" required defaultValue=""><option value="" disabled>Choisir une catégorie</option>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label>
+                  <label>Adresse à Goma<input name="shopAddress" required placeholder="Adresse et repère" /></label>
+                  <input type="hidden" name="shopLocation" value="Goma" />
+                  <label className="auth-form-full">Présentation de la boutique<textarea name="shopDescription" rows="3" required placeholder="Présentez vos produits, votre expérience et vos horaires…" /></label>
+                  <label className="auth-form-full"><span>Services proposés <small className="auth-optional">Facultatif</small></span><textarea name="shopServices" rows="2" placeholder="Livraison, commandes personnalisées, réparation…" /></label>
+                  <label className="auth-form-full"><span>Numéro d’enregistrement <small className="auth-optional">Facultatif</small></span><input name="shopBusinessId" placeholder="Référence commerciale" /></label>
+                </div>
+              </div>}
+
+              <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
+              <label className="account-field-full">Mot de passe<input name="password" type="password" autoComplete={accountMode === 'register' ? 'new-password' : 'current-password'} minLength="8" required placeholder="8 caractères minimum" /></label>
+              <button className="button button-primary auth-submit account-field-full" type="submit">{accountMode === 'register' ? `Créer mon compte ${accountType}` : 'Se connecter'}<FontAwesomeIcon icon={faArrowRight} /></button>
+            </form>
+
+            {!(accountMode === 'register' && accountType === 'vendeur') ? <>
+              <div className="oauth-divider"><span>ou continuer avec</span></div>
+              <button className="google-signin account-field-full" type="button" onClick={signInWithGoogle}>
+                <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#4285F4" d="M43.6 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11c-.5 2.7-2 5-4.3 6.5v5.3h7c4.1-3.8 6.4-9.4 6.4-15.8z" />
+                  <path fill="#34A853" d="M24 44c5.9 0 10.8-2 14.4-5.3l-7-5.3c-1.9 1.3-4.3 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.6v5.5C8.2 39.2 15.5 44 24 44z" />
+                  <path fill="#FBBC05" d="M11.8 26.5c-.4-1.3-.7-2.7-.7-4.5s.3-3.2.7-4.5v-5.5H4.6C3.3 14.7 2.5 18.2 2.5 22s.8 7.3 2.1 10.5l7.2-5.5z" />
+                  <path fill="#EA4335" d="M24 8c3.2 0 6 1.1 8.3 3.3l6.2-6.2C34.8 1.9 29.9 0 24 0 15.5 0 8.2 4.8 4.6 11.7l7.2 5.5C13.5 11.8 18.3 8 24 8z" />
+                </svg>
+                <span>Continuer avec Google</span>
+                <FontAwesomeIcon className="google-button-arrow" icon={faArrowRight} />
+              </button>
+            </> : <p className="auth-vendor-note">Pour créer votre boutique, utilisez le formulaire ci-dessus. La connexion Google est réservée aux comptes clients.</p>}
+
+            <p className="auth-security-note"><FontAwesomeIcon icon={faCircleCheck} /> Connexion sécurisée par Supabase</p>
+          </div>
+          <p className="auth-panel-footer">En continuant, vous acceptez les conditions d’utilisation de SokoTN.</p>
+        </section>
+      </div>
+    </div>;
   }
 
   function NotificationsPage() {
-    return <div className="page-container content-page"><p className="eyebrow">Restez informé</p><h1>Notifications</h1><div className="notification-card"><span><FontAwesomeIcon icon={faBell} /></span><div><strong>Bienvenue sur SokoTN</strong><p>Les nouveautés du marché et vos mises à jour apparaîtront ici.</p></div><time>Maintenant</time></div></div>;
+    return <div className="page-container content-page"><p className="eyebrow">Restez informé</p><h1>Notifications</h1>{databaseNotifications.length ? databaseNotifications.map(notification => <article className="notification-card" key={notification.id}><span><FontAwesomeIcon icon={faBell} /></span><div><strong>{notification.title}</strong><p>{notification.body}</p></div><time>{new Date(notification.created_at).toLocaleDateString('fr-FR')}</time></article>) : <div className="notification-card"><span><FontAwesomeIcon icon={faBell} /></span><div><strong>Bienvenue sur SokoTN</strong><p>Les nouveautés du marché et vos mises à jour apparaîtront ici.</p></div><time>Maintenant</time></div>}</div>;
+  }
+
+  function OrderHistory() {
+    const orderSteps = [
+      ['pending', 'Reçue'],
+      ['confirmed', 'Confirmée'],
+      ['preparing', 'Préparation'],
+      ['shipped', 'Expédiée'],
+      ['delivered', 'Livrée']
+    ];
+    const statusLabels = {
+      pending: 'Commande reçue',
+      confirmed: 'Commande confirmée',
+      preparing: 'En préparation',
+      shipped: 'Expédiée',
+      delivered: 'Livrée',
+      cancelled: 'Annulée'
+    };
+    const nextStatusLabels = {
+      pending: ['confirmed', 'Confirmer la commande'],
+      confirmed: ['preparing', 'Démarrer la préparation'],
+      preparing: ['shipped', 'Marquer expédiée'],
+      shipped: ['delivered', 'Confirmer la livraison']
+    };
+    const paymentLabel = order => order.payment_method === 'cash'
+      ? order.payment_status === 'paid' ? 'Cash payé' : 'Cash à régler à la livraison'
+      : order.payment_status === 'paid' ? 'Mobile Money payé' : 'Mobile Money en attente — paiement non confirmé';
+
+    return <section className="order-history">
+      <div className="section-heading"><div><p className="eyebrow">Achats et ventes</p><h2>Mes commandes</h2></div><button className="text-link" type="button" disabled={ordersRefreshing} onClick={refreshOrders}>{ordersRefreshing ? 'Mise à jour…' : 'Actualiser'}<FontAwesomeIcon icon={faArrowRight} /></button></div>
+      {databaseOrders.length ? databaseOrders.map(order => {
+        const statusIndex = orderSteps.findIndex(([status]) => status === order.status);
+        const nextStatus = nextStatusLabels[order.status];
+        const sellerOwnsEveryItem = profile?.type === 'vendeur'
+          && order.order_items?.length > 0
+          && order.order_items.every(item => databaseProducts.some(product => product.id === item.product_id && product.shopId === profile.shopId));
+        const shops = [...new Map((order.order_items || [])
+          .map(item => databaseProducts.find(product => product.id === item.product_id))
+          .filter(Boolean)
+          .filter(product => profile?.type !== 'vendeur' || product.shopId !== profile.shopId)
+          .map(product => [product.shopId, { id: product.shopId, name: product.shopName }])).values()];
+        return <article className="order-tracking-card" key={order.id}>
+          <div className="order-tracking-heading"><div><strong>Commande · {money(order.total_fc)}</strong><small>Passée le {new Date(order.created_at).toLocaleDateString('fr-FR')}</small></div><span className={`order-status-pill status-${order.status}`}>{statusLabels[order.status] || order.status}</span></div>
+          <p className="order-item-summary">{(order.order_items || []).map(item => `${item.product_name} × ${item.quantity}`).join(', ')}</p>
+          {order.status === 'cancelled' ? <p className="order-cancelled-message">Cette commande a été annulée. Contactez la boutique si vous avez besoin d’aide.</p> : <ol className="order-timeline" aria-label="Progression de la commande">{orderSteps.map(([status, label], index) => <li className={index <= statusIndex ? 'completed' : ''} key={status} aria-current={order.status === status ? 'step' : undefined}><span>{index < statusIndex ? '✓' : index + 1}</span><small>{label}</small></li>)}</ol>}
+          <div className="order-tracking-footer"><span>{paymentLabel(order)}</span><span>Livraison · {money(order.shipping_fee_fc)}</span></div>
+          {shops.length > 0 && <div className="order-contact-links">{shops.map(shop => <button className="text-link" type="button" key={shop.id} onClick={() => openConversation(shop.id)}>Contacter {shop.name}<FontAwesomeIcon icon={faCommentDots} /></button>)}</div>}
+          {profile?.type === 'vendeur' && sellerOwnsEveryItem && nextStatus && <button className="button button-primary order-status-action" type="button" disabled={ordersRefreshing || orderUpdatingId === order.id} onClick={() => updateSellerOrderStatus(order.id, nextStatus[0])}>{orderUpdatingId === order.id ? 'Mise à jour…' : nextStatus[1]}</button>}
+          {profile?.type === 'vendeur' && !sellerOwnsEveryItem && nextStatus && <p className="order-seller-warning">Le statut est modifiable uniquement si tous les articles de la commande sont gérés par votre boutique.</p>}
+        </article>;
+      }) : <p className="page-intro">Vos commandes apparaîtront ici après votre premier achat.</p>}
+    </section>;
   }
 
   function SelectedProductDialog() {
     if (!selectedProduct) return null;
     const shop = SHOPS.find(item => item.id === selectedProduct.shopId);
     const sameDay = selectedProduct.delivery?.sameDay;
-    const verified = shop?.certified || (selectedProduct.shopId === 'mine' && certification === 'certified');
+    const verified = selectedProduct.certified || shop?.certified || (selectedProduct.shopId === 'mine' && certification === 'certified');
+    const unavailable = selectedProduct.stock != null ? Number(selectedProduct.stock) <= 0 : Boolean(supabase);
+    const averageRating = productReviews.length
+      ? productReviews.reduce((total, review) => total + review.rating, 0) / productReviews.length
+      : 0;
     const gallery = productImages(selectedProduct);
     return <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedProduct(null); }}>
       <section className="product-dialog" role="dialog" aria-modal="true" aria-label={selectedProduct.name}>
@@ -724,9 +2091,24 @@ function App() {
           <p className="eyebrow">{selectedProduct.shopName || shop?.name || 'Boutique locale'} {verified && <span className="verified-badge"><FontAwesomeIcon icon={faCircleCheck} /> Certifiée</span>}</p>
           <h2>{selectedProduct.name}</h2><strong className="dialog-price">{priceLabel(selectedProduct.price)} <small>({money(selectedProduct.price)})</small></strong>
           <span className={`delivery-detail ${sameDay ? 'same' : ''}`}><FontAwesomeIcon icon={sameDay ? faBolt : faClock} /> {sameDay ? `Livraison le jour même avant ${CONFIG.sameDayCutoff}` : `Délai estimé : ${selectedProduct.delivery?.min || 1} à ${selectedProduct.delivery?.max || 1} jours`}</span>
+          <p className={`detail-stock${unavailable ? ' is-unavailable' : ''}`}>{selectedProduct.stock == null ? 'Disponibilité à confirmer auprès de la boutique.' : unavailable ? 'Ce produit est actuellement épuisé.' : Number(selectedProduct.stock) < 5 ? `Stock limité : ${selectedProduct.stock} disponible(s).` : 'En stock'}</p>
           <p>{selectedProduct.desc || 'Un produit proposé par les boutiques du marché local.'}</p>
-          <div className="dialog-actions"><button className="button button-primary" type="button" onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>Ajouter au panier</button><button className={`button button-outline favorite-button${saved.includes(selectedProduct.id) ? ' is-saved' : ''}`} type="button" aria-label="Ajouter aux favoris" title="Ajouter aux favoris" onClick={() => toggleSaved(selectedProduct)}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = selectedProduct.shopId; setSelectedProduct(null); openConversation(shopId); }}><FontAwesomeIcon icon={faCommentDots} /> Discuter avec la boutique</button><button className="button button-outline" type="button" onClick={() => setSellerChat(open => !open)}><FontAwesomeIcon icon={faRobot} /> Conseiller IA</button></div>
-          {sellerChat && <form className="seller-chat" onSubmit={event => { event.preventDefault(); const question = sellerQuestion.toLocaleLowerCase('fr'); const answer = /delai|livraison|livrer/.test(question) ? (sameDay ? `Cet article peut être livré aujourd’hui avant ${CONFIG.sameDayCutoff}.` : `Le délai estimé est de ${selectedProduct.delivery?.min || 1} à ${selectedProduct.delivery?.max || 1} jours.`) : /prix|combien/.test(question) ? `Le prix affiché est ${money(selectedProduct.price)}.` : /stock|disponible/.test(question) ? `Stock disponible : ${selectedProduct.stock || 1} unité(s).` : `La boutique ${shop?.name || selectedProduct.shopName || 'vendeuse'} pourra vous aider. Je peux renseigner sur le prix, le stock et la livraison.`; setSellerReply(answer); setSellerQuestion(''); }}><p>{sellerReply}</p><div><input aria-label="Question à la boutique" value={sellerQuestion} onChange={event => setSellerQuestion(event.target.value)} placeholder="Question sur le prix, le stock…" /><button type="submit" aria-label="Envoyer"><FontAwesomeIcon icon={faPaperPlane} /></button></div><small>Réponses automatiques de démonstration.</small></form>}
+          <div className="dialog-actions"><button className="button button-primary" type="button" disabled={unavailable} onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }}>Ajouter au panier</button><button className={`button button-outline favorite-button${saved.includes(selectedProduct.id) ? ' is-saved' : ''}`} type="button" aria-label="Ajouter aux favoris" title="Ajouter aux favoris" onClick={() => toggleSaved(selectedProduct)}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = selectedProduct.shopId; setSelectedProduct(null); openConversation(shopId); }}><FontAwesomeIcon icon={faCommentDots} /> Discuter avec la boutique</button><button className="button button-outline" type="button" onClick={() => setSellerChat(open => !open)}><FontAwesomeIcon icon={faRobot} /> Aide rapide</button></div>
+          {sellerChat && <form className="seller-chat" onSubmit={event => { event.preventDefault(); const question = normalizeSearchText(sellerQuestion); const answer = /delai|livraison|livrer/.test(question) ? (sameDay ? `Cet article peut être livré aujourd’hui avant ${CONFIG.sameDayCutoff}.` : `Le délai estimé est de ${selectedProduct.delivery?.min || 1} à ${selectedProduct.delivery?.max || 1} jours.`) : /prix|combien/.test(question) ? `Le prix affiché est ${money(selectedProduct.price)}.` : /stock|disponible/.test(question) ? (selectedProduct.stock == null ? 'Contactez la boutique pour confirmer la disponibilité.' : `Stock affiché : ${selectedProduct.stock} unité(s).`) : `La boutique ${shop?.name || selectedProduct.shopName || 'vendeuse'} pourra vous aider. Les réponses automatiques couvrent le prix, le stock et la livraison.`; setSellerReply(answer); setSellerQuestion(''); }}><p>{sellerReply}</p><div><input aria-label="Question à la boutique" value={sellerQuestion} onChange={event => setSellerQuestion(event.target.value)} placeholder="Question sur le prix, le stock…" /><button type="submit" aria-label="Envoyer"><FontAwesomeIcon icon={faPaperPlane} /></button></div><small>Réponse automatique indicative : confirmez les détails auprès de la boutique.</small></form>}
+          <section className="product-reviews" aria-labelledby="product-reviews-title">
+            <div className="product-reviews-heading"><div><p className="eyebrow">Achats confirmés</p><h3 id="product-reviews-title">Avis vérifiés</h3></div>{productReviews.length > 0 && <span className="review-summary"><strong>{averageRating.toFixed(1)}</strong><span aria-label={`${averageRating.toFixed(1)} sur 5`}>★★★★★</span><small>{productReviews.length} avis</small></span>}</div>
+            {!supabase && <p className="review-feedback">Les avis vérifiés sont disponibles pour les produits du catalogue connecté.</p>}
+            {supabase && reviewStatus === 'loading' && <p className="review-feedback" role="status">Chargement des avis…</p>}
+            {supabase && reviewStatus === 'error' && <p className="review-feedback" role="alert">Les avis ne sont pas accessibles. Vérifiez que la migration des avis vérifiés a été appliquée dans Supabase.</p>}
+            {supabase && reviewStatus === 'ready' && !productReviews.length && <p className="review-feedback">Aucun avis vérifié pour ce produit. Les avis ne sont possibles qu’après une commande livrée.</p>}
+            {productReviews.length > 0 && <div className="review-list">{productReviews.map(review => <article className="product-review" key={review.id}><div><span className="review-stars" aria-label={`${review.rating} sur 5`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><strong>Achat vérifié</strong></div>{review.comment && <p>{review.comment}</p>}<time dateTime={review.created_at}>{new Date(review.created_at).toLocaleDateString('fr-FR')}</time></article>)}</div>}
+            {supabase && profile?.type === 'client' && reviewEligibility && reviewStatus === 'ready' && <form className="review-form" onSubmit={submitProductReview}>
+              <label>Votre note<select value={reviewRating} onChange={event => setReviewRating(Number(event.target.value))}><option value="5">5 — Excellent</option><option value="4">4 — Très bien</option><option value="3">3 — Correct</option><option value="2">2 — Décevant</option><option value="1">1 — Mauvais</option></select></label>
+              <label>Votre commentaire<textarea maxLength="1000" value={reviewComment} onChange={event => setReviewComment(event.target.value)} placeholder="Partagez votre expérience après réception…" /></label>
+              <button className="button button-primary" type="submit" disabled={reviewSubmitting}>{reviewSubmitting ? 'Publication…' : 'Publier mon avis vérifié'}</button>
+            </form>}
+            {supabase && !profile && reviewStatus === 'ready' && <button className="review-login-link" type="button" onClick={() => { setAccountType('client'); setAccountMode('login'); setSelectedProduct(null); navigate('#/compte'); }}>Connectez-vous pour laisser un avis après votre achat</button>}
+          </section>
         </div>
       </section>
     </div>;
@@ -734,6 +2116,7 @@ function App() {
 
   function BuyerAssistant() {
     return <div className="buyer-assistant"><button className="assistant-launcher" type="button" aria-expanded={assistantOpen} onClick={() => setAssistantOpen(open => !open)}><FontAwesomeIcon icon={assistantOpen ? faXmark : faRobot} /><span>{assistantOpen ? 'Fermer' : 'Assistant achat'}</span></button>{assistantOpen && <section className="assistant-panel"><div className="assistant-panel-heading"><FontAwesomeIcon icon={faWandMagicSparkles} /><div><strong>Assistant SokoTN</strong><small>Recherche et comparaison guidées</small></div></div><p>{assistantReply}</p><div className="assistant-results">{assistantResults.map(product => <button key={product.id} type="button" onClick={() => openProduct(product)}>{product.name} · {priceLabel(product.price)}<small>{product.delivery?.sameDay ? 'Livré le jour même' : `Délai estimé : ${product.delivery?.min || 1} à ${product.delivery?.max || 1} jours`}</small></button>)}</div><form onSubmit={submitAssistant}><input value={assistantQuery} onChange={event => setAssistantQuery(event.target.value)} placeholder="Ex. téléphone sous 400000 FC" /><button aria-label="Rechercher avec l’assistant"><FontAwesomeIcon icon={faPaperPlane} /></button></form></section>}</div>;
+
   }
 
   function MainContent() {
@@ -748,26 +2131,28 @@ function App() {
     return HomePage();
   }
 
+  const isAuthenticationPage = route.page === 'compte' && !profile;
+
   return <>
     <a className="skip-link" href="#main-content">Aller au contenu</a>
-    <header className="app-header">
+    {!isAuthenticationPage && <header className="app-header">
       <div className="header-main page-container">
         <div className="header-brand-group"><button className="menu-trigger" type="button" aria-label="Ouvrir le menu des catégories" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><FontAwesomeIcon icon={faBars} /></button><a className="brand logo-brand" href="#/" aria-label="SokoTN, accueil"><img className="brand-logo" src={logo} alt="SokoTN, boutique en ligne" /></a></div>
-        <form className="header-search" role="search" onSubmit={submitSearch}><FontAwesomeIcon icon={faMagnifyingGlass} /><input aria-label="Rechercher" placeholder="Rechercher un produit, une boutique…" value={query} onChange={event => setQuery(event.target.value)} /><button type="submit" aria-label="Lancer la recherche"><FontAwesomeIcon icon={faArrowRight} /></button></form>
+        <SearchBox />
         <a className="header-location" href="#/compte"><FontAwesomeIcon icon={faLocationDot} /><span>Livrer à<small>Goma</small></span></a>
         <label className="currency-switch" title={`Taux SokoTN : 1 USD = ${USD_RATE.toLocaleString('fr-FR')} FC`}><FontAwesomeIcon icon={faCreditCard} /><select aria-label="Devise affichée" value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">FC</option><option value="USD">USD</option></select></label>
         <button className="header-notifications" type="button" aria-label="Notifications" onClick={() => navigate('#/notifications')}><FontAwesomeIcon icon={faBell} /></button>
         <button className="header-account" type="button" onClick={() => navigate('#/compte')}><FontAwesomeIcon icon={faUser} /><span>{profile ? profile.name.split(' ')[0] : 'Mon compte'}</span></button>
       </div>
       <nav className="desktop-nav page-container" aria-label="Navigation principale">{navItems.map(item => <a key={item.id} className={route.page === (item.id === 'accueil' ? 'accueil' : item.id) ? 'active' : ''} href={item.href}><FontAwesomeIcon icon={item.icon} /><span>{item.label}</span>{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}{item.id === 'compte' && profile && <small>{profile.type === 'vendeur' ? 'Vendeur' : 'Client'}</small>}</a>)}</nav>
-    </header>
+    </header>}
 
-    {CategoryDrawer()}
-    <main id="main-content">{MainContent()}</main>
-    <footer className="site-footer"><div className="page-container footer-inner"><a className="brand footer-brand logo-brand" href="#/" aria-label="SokoTN, accueil"><img className="brand-logo" src={logo} alt="SokoTN, boutique en ligne" /></a><p>Achetez local. Découvrez les boutiques près de chez vous.</p><nav className="footer-links" aria-label="Liens utiles"><a href="#/">Accueil</a><a href="#/catalogue">Catalogue</a><a href="#/messages">Messagerie</a><a href="#/compte">Espace vendeur</a></nav><span>© 2026 SokoTN · Support local</span></div></footer>
-    <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={route.page === (item.id === 'accueil' ? 'accueil' : item.id) ? 'active' : ''} href={item.href}><span className="mobile-nav-icon"><FontAwesomeIcon icon={item.icon} />{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}</span><small>{item.label}</small></a>)}</nav>
+    {!isAuthenticationPage && CategoryDrawer()}
+    <main id="main-content" className={isAuthenticationPage ? 'auth-main' : ''}>{MainContent()}</main>
+    {!isAuthenticationPage && <footer className="site-footer"><div className="page-container footer-inner"><a className="brand footer-brand logo-brand" href="#/" aria-label="SokoTN, accueil"><img className="brand-logo" src={logo} alt="SokoTN, boutique en ligne" /></a><p>Achetez local. Découvrez les boutiques près de chez vous.</p><nav className="footer-links" aria-label="Liens utiles"><a href="#/">Accueil</a><a href="#/catalogue">Catalogue</a><a href="#/messages">Messagerie</a><a href="#/compte">Espace vendeur</a></nav><span>© 2026 SokoTN · Support local</span></div></footer>}
+    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={route.page === (item.id === 'accueil' ? 'accueil' : item.id) ? 'active' : ''} href={item.href}><span className="mobile-nav-icon"><FontAwesomeIcon icon={item.icon} />{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {SelectedProductDialog()}
-    {BuyerAssistant()}
+    {!isAuthenticationPage && BuyerAssistant()}
     {storyViewer && <div className="story-viewer" role="dialog" aria-modal="true" aria-label={`Story de ${storyViewer.shopName}`}><div className="story-viewer-card"><div className="story-progress">{storyQueue.map((item, index) => <span className={index < activeStoryIndex ? 'done' : index === activeStoryIndex ? 'current' : ''} key={item.id}><i /></span>)}</div><header className="story-profile"><img src={imageSource(storyViewer.profilePhoto || storyViewer.image || categoryImages.services, 100)} alt="" /><strong>{storyViewer.shopName}</strong><button className="icon-button story-viewer-close" type="button" aria-label="Fermer la story" onClick={() => setStoryViewer(null)}><FontAwesomeIcon icon={faXmark} /></button></header><img className="story-photo" src={imageSource(storyViewer.image || categoryImages.services, 900)} alt={storyViewer.text || `Story de ${storyViewer.shopName}`} /><button className="story-next-zone" type="button" aria-label="Story suivante" onClick={() => moveStory(1)} /><div className="story-actions"><p>{storyViewer.text}</p><button className="button button-primary" type="button" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) addToCart(item); }}>Ajouter au panier</button><button className="button button-outline favorite-button" type="button" aria-label="Ajouter aux favoris" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) toggleSaved(item); }}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = storyViewer.shopId; setStoryViewer(null); openConversation(shopId); }}><FontAwesomeIcon icon={faCommentDots} /> Discuter</button></div></div></div>}
     {splashPhase !== 'hidden' && <div className={`startup-splash ${splashPhase === 'closing' ? 'is-closing' : ''}`} role="status" aria-label="Ouverture de SokoTN"><div className="splash-orbit splash-orbit-one" /><div className="splash-orbit splash-orbit-two" /><img className="splash-logo" src={splashLogo} alt="SokoTN Online Shop" /><span className="splash-caption">LE MARCHÉ LOCAL</span><span className="splash-progress" /><small className="splash-copyright">Copyright 2026, by Aurcops</small></div>}
     {notice && <div className="toast-message" role="status">{notice}</div>}

@@ -1,16 +1,29 @@
 # SokoTN
 
-Plateforme e-commerce conçue pour le marché local avec une interface orientée mobile-first, des boutiques certifiées (badge bleu), la livraison à domicile avec localisation, le paiement Mobile Money via **Getapay**, un assistant IA d'aide à l'achat et un chatbot automatique pour les boutiques.
+SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Le catalogue connecté affiche les offres Supabase publiées par les vendeurs, sans mélanger les exemples de démonstration avec les données réelles.
 
-## Fonctionnalités prévues
-- **Catalogue multi-catégories :** alimentation du jour (haricots, tomates, gâteaux, sucre, etc.), vêtements, téléphones, ordinateurs, accessoires téléphones/ordinateurs et outils de quincaillerie.
-- **Délais de livraison clairs :** distinction entre produits livrés le jour même et articles nécessitant un délai estimé.
-- **Boutiques certifiées (badge bleu) :** mise en avant des vendeurs vérifiés et suivi de certification dans l'espace vendeur.
-- **Livraison à domicile et localisation :** saisie d'adresse/repère et option de localisation pour la livraison.
-- **Paiement Mobile Money (Getapay) :** parcours de règlement mobile money intégré au tunnel d'achat.
-- **Assistant IA acheteur :** aide à la recherche, au choix ou à la comparaison de produits.
-- **Chatbot vendeur :** réponses automatiques aux questions fréquentes des acheteurs à la place de la boutique.
-- **Espace vendeur :** création de compte boutique, publication/gestion des produits (avec délai de livraison) et demande de badge bleu.
+## Fonctionnalités disponibles
+- Catalogue Supabase avec recherche par nom, description, boutique ou catégorie, filtres de prix, disponibilité, boutique et délai de livraison.
+- Fiches produit avec prix, stock, délai affiché, contact de la boutique et avis réservés aux achats livrés.
+- Panier et commandes enregistrés dans Supabase; suivi du statut dans l'espace de compte.
+- Comptes client/vendeur, authentification Google (après configuration OAuth Supabase), favoris, stories et messagerie.
+- Espace vendeur pour publier des offres, modifier le prix et le stock, archiver des produits, traiter les commandes de sa boutique et demander la certification.
+- Suivi de commande par étapes et avis uniquement après livraison vérifiée.
+- Saisie libre de l'adresse de livraison et estimation des frais par boutique.
+
+## Intégrations non disponibles
+- Le paiement Mobile Money/Getapay n'est pas connecté. Le parcours de commande propose uniquement le paiement cash à la livraison; aucune transaction Mobile Money n'est déclenchée.
+- Les réponses automatiques/IA pour les boutiques ne sont pas connectées au serveur. Les boutiques doivent répondre depuis la messagerie.
+- Sans configuration Supabase, l'application affiche un mode aperçu avec des exemples clairement signalés; ils ne peuvent pas être commandés.
+
+## Configuration Supabase
+1. Copiez `.env.example` vers `.env.local` et renseignez la clé publique `anon`/`publishable` du projet (le fichier `.env.local` ne doit pas être commité).
+2. Dans Supabase → SQL Editor, exécutez `supabase/migrations/20261203123000_initial_schema.sql`.
+3. Exécutez ensuite `supabase/migrations/20261203123001_verified_product_reviews.sql` pour activer les avis vérifiés.
+4. Exécutez enfin `supabase/migrations/20261203123002_safe_seller_order_updates.sql` pour permettre aux vendeurs de faire avancer une commande qui contient uniquement des produits de leur boutique.
+5. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+
+La migration initiale crée les tables du catalogue, des profils et boutiques, des favoris, adresses, commandes, stories, conversations/messages, certifications et notifications. La migration suivante ajoute les avis et n'autorise leur publication qu'après la livraison d'un produit acheté par le client connecté. La troisième migration limite les changements de statut aux vendeurs responsables de tous les articles d'une commande et aux transitions permises. Les migrations activent les politiques RLS et créent les buckets d’images avec upload limité au dossier de chaque utilisateur. N’utilisez jamais la clé `service_role` dans l’application.
 
 ## Organisation de l'équipe
 À préciser par le Lead tech.
