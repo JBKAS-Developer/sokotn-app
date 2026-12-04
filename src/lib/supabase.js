@@ -29,6 +29,9 @@ export function mapProduct(row) {
     shopAddress: shop.address || '',
     shopDescription: shop.description || '',
     shopServices: shop.services || '',
+    shopAIEnabled: Boolean(shop.ai_enabled),
+    shopAIInstructions: shop.ai_instructions || '',
+    shopPrivacyPolicy: shop.privacy_policy || shop.ai_privacy_policy || '',
     image: row.image_urls?.[0] || '',
     images: row.image_urls || [],
     desc: row.description,
@@ -55,7 +58,17 @@ export function mapShop(row) {
     services: row.services || '',
     certified: Boolean(row.certified),
     certificationStatus: row.certification_status || 'none',
-    aiEnabled: Boolean(row.ai_enabled)
+    aiEnabled: Boolean(row.ai_enabled),
+    aiInstructions: row.ai_instructions || '',
+    aiPrivacyPolicy: row.ai_privacy_policy || '',
+    logoUrl: row.logo_url || '',
+    deliveryPolicy: row.delivery_policy || '',
+    privacyPolicy: row.privacy_policy || '',
+    acceptsCash: row.accepts_cash ?? true,
+    acceptsMobileMoney: Boolean(row.accepts_mobile_money),
+    acceptsCredit: Boolean(row.accepts_credit),
+    latitude: row.latitude,
+    longitude: row.longitude
   };
 }
 
@@ -63,7 +76,7 @@ export async function fetchProducts() {
   if (!supabase) throw new Error('Supabase n’est pas configuré.');
   const { data, error } = await supabase
     .from('products')
-    .select('*, shops!products_shop_id_fkey(id, name, certified, phone, location, address, description, services)')
+    .select('*, shops!products_shop_id_fkey(id, name, certified, phone, location, address, description, services, ai_enabled, ai_instructions, ai_privacy_policy, privacy_policy)')
     .eq('status', 'active')
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -74,7 +87,7 @@ export async function fetchShops() {
   if (!supabase) throw new Error('Supabase n’est pas configuré.');
   const { data, error } = await supabase
     .from('shops')
-    .select('id, owner_id, name, phone, location, address, category_id, description, services, certified, certification_status, ai_enabled')
+    .select('id, owner_id, name, phone, location, address, category_id, description, services, certified, certification_status, ai_enabled, ai_instructions, ai_privacy_policy, logo_url, delivery_policy, privacy_policy, accepts_cash, accepts_mobile_money, accepts_credit, latitude, longitude')
     .eq('is_active', true)
     .order('name', { ascending: true });
   if (error) throw error;
