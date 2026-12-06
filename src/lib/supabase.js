@@ -21,6 +21,9 @@ export function mapProduct(row) {
     name: row.name,
     cat: row.category_id,
     price: Number(row.price_fc),
+    originalPrice: row.original_price_fc == null ? null : Number(row.original_price_fc),
+    promotionEndsAt: row.promotion_ends_at || null,
+    views: Number(row.view_count || 0),
     stock: row.stock,
     shopId: row.shop_id,
     shopName: shop.name || 'Boutique',
@@ -68,7 +71,8 @@ export function mapShop(row) {
     acceptsMobileMoney: Boolean(row.accepts_mobile_money),
     acceptsCredit: Boolean(row.accepts_credit),
     latitude: row.latitude,
-    longitude: row.longitude
+    longitude: row.longitude,
+    deliveryZones: Array.isArray(row.delivery_zones) ? row.delivery_zones : []
   };
 }
 
@@ -87,7 +91,7 @@ export async function fetchShops() {
   if (!supabase) throw new Error('Supabase n’est pas configuré.');
   const { data, error } = await supabase
     .from('shops')
-    .select('id, owner_id, name, phone, location, address, category_id, description, services, certified, certification_status, ai_enabled, ai_instructions, ai_privacy_policy, logo_url, delivery_policy, privacy_policy, accepts_cash, accepts_mobile_money, accepts_credit, latitude, longitude')
+    .select('id, owner_id, name, phone, location, address, category_id, description, services, certified, certification_status, ai_enabled, ai_instructions, ai_privacy_policy, logo_url, delivery_policy, privacy_policy, accepts_cash, accepts_mobile_money, accepts_credit, latitude, longitude, delivery_zones')
     .eq('is_active', true)
     .order('name', { ascending: true });
   if (error) throw error;

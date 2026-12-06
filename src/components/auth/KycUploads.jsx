@@ -10,11 +10,11 @@ export default function KycUploads() {
   const [previews, setPreviews] = useState({});
   const previewUrls = useRef(new Set());
 
-  useEffect(() => () => previewUrls.current.forEach(URL.revokeObjectURL), []);
+  useEffect(() => () => previewUrls.current.forEach(url => URL.revokeObjectURL(url)), []);
 
   function updatePreview(id, file) {
     setPreviews(current => {
-      if (current[id]) URL.revokeObjectURL(current[id]);
+      if (current[id]?.url) { URL.revokeObjectURL(current[id].url); previewUrls.current.delete(current[id].url); }
       if (!file) {
         const next = { ...current };
         delete next[id];
@@ -22,7 +22,7 @@ export default function KycUploads() {
       }
       const url = URL.createObjectURL(file);
       previewUrls.current.add(url);
-      return { ...current, [id]: url };
+      return { ...current, [id]: { url, type: file.type } };
     });
   }
 
@@ -35,7 +35,7 @@ export default function KycUploads() {
           <label className="kyc-upload" key={document.id}>
             <span className="kyc-preview">
               {previews[document.id]
-                ? <img src={previews[document.id]} alt={`Aperçu : ${document.label}`} />
+                ? previews[document.id].type === 'application/pdf' ? <span className="kyc-file-preview">PDF</span> : <img src={previews[document.id].url} alt={`Aperçu : ${document.label}`} />
                 : <span aria-hidden="true">+</span>}
             </span>
             <strong>{document.label}</strong>
@@ -43,14 +43,14 @@ export default function KycUploads() {
             <input
               type="file"
               name={document.id}
-              accept="image/*"
+              accept="image/jpeg,image/png,application/pdf"
               required
               onChange={event => updatePreview(document.id, event.target.files?.[0])}
             />
           </label>
         ))}
       </div>
-      <small className="kyc-privacy-note">Démo uniquement : les fichiers restent dans cette page et ne sont ni envoyés ni enregistrés. La vérification réelle nécessitera un service sécurisé.</small>
+      <small className="kyc-privacy-note">JPEG, PNG ou PDF · 10 Mo maximum par fichier. Les documents sont transmis de façon privée pour examen.</small>
     </fieldset>
   );
 }

@@ -12,6 +12,9 @@ SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Les 
 - Espace vendeur pour publier des offres, modifier le prix et le stock, archiver des produits, traiter les commandes de sa boutique et demander la certification.
 - Suivi de commande par étapes et avis uniquement après livraison vérifiée.
 - Saisie libre de l'adresse de livraison et estimation des frais par boutique.
+- Carnet d'adresses client, boutiques suivies, codes promotionnels et demandes de retour après livraison.
+- Outils vendeur pour les coupons, les zones/frais de livraison, les statistiques de vues et les demandes de retrait à traiter.
+- Justificatifs KYC téléversés dans un stockage privé; les paiements Mobile Money et les transferts restent désactivés en attendant le prestataire.
 
 ## Intégrations non disponibles
 - Le paiement Mobile Money/Getapay n'est pas connecté. Le parcours de commande propose uniquement le paiement cash à la livraison; aucune transaction Mobile Money n'est déclenchée.
@@ -27,8 +30,26 @@ SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Les 
 6. Exécutez `supabase/migrations/20261204120000_messaging_shop_preferences.sql` pour les étiquettes de conversations, les stories liées aux messages et les réglages de boutique.
 7. Exécutez `supabase/migrations/20261204122500_message_realtime.sql` pour activer la réception en direct des messages.
 8. Dans Supabase → Authentication → Providers, activez Google et renseignez l’identifiant/secret OAuth Google. Ajoutez l’URL du site local et l’URL de production dans la liste des redirections autorisées.
-9. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
-10. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+9. Exécutez `supabase/migrations/20261204130000_marketplace_features.sql` pour activer le carnet d'adresses, les boutiques suivies, les coupons, les retours, les demandes de retrait, les statistiques de vues, les promotions, les zones de livraison et le dépôt privé des justificatifs KYC.
+10. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
+11. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+
+## Confirmation obligatoire des e-mails
+
+- Dans le tableau de bord Supabase, laissez **Authentication → Sign In / Providers → Email → Confirm email** activé. Pour un projet hébergé, ce réglage doit être changé dans la configuration du projet; le code du navigateur ne peut pas le désactiver.
+- Configurez **Site URL** avec le domaine de production attribué par Vercel et ajoutez ce domaine (`https://<domaine-vercel>/**`), `http://localhost:5173/**` et `http://localhost:3000/**` aux URL de redirection autorisées.
+- Configurez un fournisseur SMTP autorisé dans **Authentication → SMTP Settings**, avec une adresse d'expéditeur vérifiée. Le nom d'expéditeur seul ne configure pas l'envoi; vérifiez que le fournisseur autorise l'adresse `sokotn10@gmail.com` avant de l'utiliser.
+- Après `signUp()`, l'application demande de vérifier la boîte de réception et propose de renvoyer le lien. Le lien revient à l'origine active du site; une fois la session établie, l'application charge le profil correspondant. Le trigger `on_auth_user_created` crée le profil et, pour un vendeur, la boutique dans la même transaction que le compte Auth.
+- Auth empêche la création de plusieurs comptes avec la même adresse e-mail; la clé primaire de `profiles.id` empêche également les profils en double pour un même compte. La session et les données personnelles sont disponibles après confirmation de l'adresse.
+- Depuis l'écran de connexion, **Mot de passe oublié ?** envoie un lien de récupération à l'origine active du site. L'événement `PASSWORD_RECOVERY` ouvre le formulaire de nouveau mot de passe, dont l'enregistrement appelle `auth.updateUser({ password })`. Autorisez les origines de production et locales ci-dessus dans les URL de redirection Supabase.
+
+### Auth et données applicatives
+
+Supabase Auth et Supabase Postgres sont actuellement les sources de vérité. `profiles.id` référence `auth.users.id`, et les politiques/fonctions de la base utilisent l'identité JWT Supabase (`auth.uid()`). Le client navigateur et les requêtes applicatives dépendent également des API Supabase; Neon ou un autre service Postgres n'est pas configuré. Le déplacement des données applicatives nécessiterait une API serveur authentifiée (ou une validation JWT compatible), de nouvelles politiques et migrations, puis une migration de données planifiée. Ne connectez pas le navigateur directement à une chaîne de connexion Postgres.
+
+### Réinitialisation unique des comptes avant les essais
+
+À la demande du propriétaire, le script `supabase/manual/one-time-production-account-reset.sql` permet de vider les comptes existants avant les essais. Ce fichier est volontairement hors de `supabase/migrations` : aucun push ni déploiement ne le lance automatiquement. Il doit être exécuté manuellement une seule fois dans le SQL Editor du bon projet. `TRUNCATE ... CASCADE` supprime aussi les données dépendantes (boutiques, produits, commandes, conversations, favoris et notifications); cette action est irréversible.
 
 La migration initiale crée les tables du catalogue, des profils et boutiques, des favoris, adresses, commandes, stories, conversations/messages, certifications et notifications. Elle active aussi les politiques RLS et les buckets d’images avec upload limité au dossier de chaque utilisateur. Les catégories de cette migration servent uniquement à classer les offres; aucun compte ou produit n’est prérempli. La migration suivante ajoute les avis et n'autorise leur publication qu'après la livraison d'un produit acheté par le client connecté. La troisième migration limite les changements de statut aux vendeurs responsables de tous les articles d'une commande et aux transitions permises.
 
