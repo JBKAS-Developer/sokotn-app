@@ -1,10 +1,9 @@
-<h2>Confirmez votre adresse e-mail</h2>
-<p>Merci d’avoir créé un compte SokoTN. Confirmez votre adresse pour accéder à votre compte.</p>
-<p style="margin:28px 0">
-  <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 22px;border-radius:8px;background:#ed1721;color:#ffffff;font-weight:700;text-decoration:none">
-    Confirmer mon adresse e-mail
-  </a>
-</p>
-<p>Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :</p>
-<p><a href="{{ .ConfirmationURL }}">{{ .ConfirmationURL }}</a></p>
-<p>Si vous n’avez pas demandé de compte SokoTN, ignorez ce message.</p>
+<div style="max-width:520px;margin:0 auto;padding:36px 28px;color:#252830;font-family:Arial,sans-serif">
+  <p style="margin:0 0 10px;color:#ed1721;font-size:12px;font-weight:700;letter-spacing:1.5px">SOKOTN · GOMA</p>
+  <h1 style="margin:0 0 12px;font-size:24px;line-height:1.3">Confirmez votre adresse e-mail</h1>
+  <p style="margin:0 0 24px;color:#626875;font-size:15px;line-height:1.6">Saisissez ce code dans l’application pour vérifier votre adresse et accéder à votre compte.</p>
+  <p style="margin:0 0 24px;padding:20px;border:1px solid #eceef1;border-radius:12px;background:#f8f9fb;text-align:center">
+    <strong style="color:#252830;font-size:32px;letter-spacing:10px">{{ .Token }}</strong>
+  </p>
+  <p style="margin:0;color:#7a808c;font-size:13px;line-height:1.6">Si vous n’avez pas demandé de compte SokoTN, ignorez cet e-mail.</p>
+</div>

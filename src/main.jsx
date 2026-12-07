@@ -496,6 +496,9 @@ function App() {
   const [accountSubmitting, setAccountSubmitting] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [confirmationResending, setConfirmationResending] = useState(false);
+  const [confirmationCode, setConfirmationCode] = useState('');
+  const [confirmationSubmitting, setConfirmationSubmitting] = useState(false);
+  const [confirmationError, setConfirmationError] = useState('');
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState('');
   const [databaseProducts, setDatabaseProducts] = useState([]);
   const [databaseShops, setDatabaseShops] = useState([]);
@@ -1572,7 +1575,7 @@ function App() {
     setAccountSubmitting(true);
     try {
       result = accountMode === 'register'
-        ? await supabase.auth.signUp({ email, password, options: { data: metadata, emailRedirectTo: window.location.origin } })
+        ? await supabase.auth.signUp({ email, password, options: { data: metadata } })
         : await supabase.auth.signInWithPassword({ email, password });
     } catch (error) {
       console.error('Erreur réseau pendant l’authentification Supabase.', error);
@@ -1591,7 +1594,7 @@ function App() {
           : /password.*(weak|short)|weak_password/.test(authError)
             ? 'Choisissez un mot de passe plus sûr, avec au moins 8 caractères.'
             : /email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)
-              ? 'Confirmez votre adresse e-mail avant de vous connecter.'
+              ? 'Votre adresse n’est pas encore vérifiée. Saisissez le code à 6 chiffres ou demandez-en un nouveau.'
               : /email_address_not_authorized/.test(authError)
                 ? 'L’envoi d’e-mails n’est pas encore autorisé pour cette adresse. Configurez un service d’envoi d’e-mails pour permettre les inscriptions.'
                 : /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || result.error.status === 429
@@ -1599,7 +1602,11 @@ function App() {
                   : /signup.*disabled|signups not allowed/.test(authError)
                     ? 'La création de comptes est temporairement désactivée. Réessayez plus tard.'
               : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
-      if (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)) setConfirmationEmail(email);
+      if (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)) {
+        setConfirmationEmail(email);
+        setConfirmationCode('');
+        setConfirmationError('');
+      }
       setNotice(message);
       return;
     }
@@ -1607,6 +1614,8 @@ function App() {
     if (accountMode === 'register' && result.data.user && !result.data.session && result.data.user.identities?.length === 0) {
       setAccountSubmitting(false);
       setConfirmationEmail('');
+      setConfirmationCode('');
+      setConfirmationError('');
       setNotice('Aucun nouveau compte n’a été créé avec cette adresse. Si vous avez déjà commencé l’inscription, vérifiez vos e-mails; sinon, connectez-vous.');
       return;
     }
@@ -1614,11 +1623,15 @@ function App() {
     if (accountMode === 'register' && !result.data.session) {
       setAccountSubmitting(false);
       setConfirmationEmail(email);
-      setNotice('Compte créé. Confirmez votre adresse e-mail avant de vous connecter.');
+      setConfirmationCode('');
+      setConfirmationError('');
+      setNotice('Compte créé. Saisissez le code à 6 chiffres envoyé par e-mail pour vérifier votre adresse.');
       return;
     }
 
     setConfirmationEmail('');
+    setConfirmationCode('');
+    setConfirmationError('');
     if (result.data.user) {
       try {
         setProfile(await fetchUserProfile(result.data.user));
@@ -1641,21 +1654,66 @@ function App() {
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: confirmationEmail,
-        options: { emailRedirectTo: window.location.origin }
+        email: confirmationEmail
       });
       if (error) throw error;
-      setNotice('Si cette adresse attend une confirmation, un nouvel e-mail vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
+      setConfirmationCode('');
+      setConfirmationError('');
+      setNotice('Un nouveau code à 6 chiffres vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
     } catch (error) {
       console.error('Impossible de renvoyer l’e-mail de confirmation.', error);
       const authError = `${error.code || ''} ${error.message || ''}`.toLowerCase();
-      setNotice(/email_address_not_authorized/.test(authError)
+      const message = /email_address_not_authorized/.test(authError)
         ? 'L’envoi d’e-mails n’est pas autorisé pour cette adresse. Configurez un service d’envoi d’e-mails.'
         : /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || error.status === 429
           ? 'La limite d’envoi d’e-mails est atteinte. Attendez un peu avant de réessayer.'
-          : 'Le nouvel e-mail n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.');
+          : 'Le nouveau code n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.';
+      setConfirmationError(message);
+      setNotice(message);
     } finally {
       setConfirmationResending(false);
+    }
+  }
+
+  async function verifySignupCode(event) {
+    event.preventDefault();
+    if (!supabase || !confirmationEmail || confirmationSubmitting) return;
+
+    if (!/^\d{6}$/.test(confirmationCode)) {
+      setConfirmationError('Saisissez les 6 chiffres du code reçu par e-mail.');
+      return;
+    }
+
+    setConfirmationSubmitting(true);
+    setConfirmationError('');
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: confirmationEmail,
+        token: confirmationCode,
+        type: 'signup'
+      });
+      if (error) throw error;
+      if (!data.session || !data.user) {
+        throw new Error('La vérification n’a pas ouvert de session.');
+      }
+
+      setSessionLoading(true);
+      setConfirmationEmail('');
+      setConfirmationCode('');
+      setConfirmationError('');
+      setNotice('Adresse e-mail vérifiée. Chargement de votre compte…');
+    } catch (error) {
+      console.error('Impossible de vérifier le code d’inscription.', error);
+      const authError = `${error.code || ''} ${error.message || ''}`.toLowerCase();
+      const message = /expired/.test(authError)
+        ? 'Ce code a expiré. Demandez un nouveau code et réessayez.'
+        : /invalid|otp|token/.test(authError)
+          ? 'Ce code est invalide ou expiré. Vérifiez les 6 chiffres ou demandez un nouveau code.'
+          : 'La vérification a échoué. Vérifiez votre connexion et réessayez.';
+      setConfirmationError(message);
+      setNotice(message);
+    } finally {
+      setConfirmationSubmitting(false);
     }
   }
 
@@ -2544,12 +2602,12 @@ function App() {
           </div>
           <div className="auth-panel-body">
             <div className="auth-heading">
-              <p className="auth-eyebrow">{passwordRecoveryMode ? 'SÉCURITÉ DU COMPTE' : accountMode === 'register' ? (accountType === 'vendeur' ? 'ESPACE PROFESSIONNEL' : 'VOTRE ESPACE SOKOTN') : 'VOTRE ESPACE SOKOTN'}</p>
-              <h2 id="auth-title">{passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
-              <p>{passwordRecoveryMode ? 'Nous vous accompagnons pour retrouver l’accès à votre compte SokoTN.' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Présentez votre activité aux clients de votre région.' : 'Quelques informations et vous êtes prêt à découvrir le marché.') : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
+              <p className="auth-eyebrow">{confirmationEmail && !passwordRecoveryMode ? 'VÉRIFICATION E-MAIL' : passwordRecoveryMode ? 'SÉCURITÉ DU COMPTE' : accountMode === 'register' ? (accountType === 'vendeur' ? 'ESPACE PROFESSIONNEL' : 'VOTRE ESPACE SOKOTN') : 'VOTRE ESPACE SOKOTN'}</p>
+              <h2 id="auth-title">{confirmationEmail && !passwordRecoveryMode ? 'Vérifiez votre adresse e-mail' : passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
+              <p>{confirmationEmail && !passwordRecoveryMode ? 'Saisissez le code à 6 chiffres envoyé à votre adresse pour activer votre compte.' : passwordRecoveryMode ? 'Nous vous accompagnons pour retrouver l’accès à votre compte SokoTN.' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Présentez votre activité aux clients de votre région.' : 'Quelques informations et vous êtes prêt à découvrir le marché.') : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
             </div>
 
-            {!passwordRecoveryMode && <>
+            {!passwordRecoveryMode && !confirmationEmail && <>
             <div className="auth-tabs" aria-label="Choisir une action">
               <button type="button" aria-pressed={accountMode === 'login'} className={accountMode === 'login' ? 'active' : ''} onClick={() => { setAccountType('client'); setAccountMode('login'); }}>Se connecter</button>
               <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => { setAccountType('client'); setAccountMode('register'); }}>Créer un compte</button>
@@ -2581,8 +2639,6 @@ function App() {
             </form>
 
             {accountMode === 'login' && <button className="auth-vendor-link" type="button" onClick={() => setPasswordRecoveryMode('request')}>Mot de passe oublié ?</button>}
-            {confirmationEmail && <div className="auth-confirmation account-field-full" role="status"><p>Un lien de confirmation est nécessaire pour <strong>{confirmationEmail}</strong>. Vérifiez aussi vos courriers indésirables.</p><button type="button" onClick={resendConfirmationEmail} disabled={confirmationResending}>{confirmationResending ? 'Envoi en cours…' : 'Renvoyer le lien de confirmation'}</button></div>}
-
             {!(accountMode === 'register' && accountType === 'vendeur') ? <>
               <div className="oauth-divider"><span>ou continuer avec</span></div>
               <button className="google-signin account-field-full" type="button" onClick={signInWithGoogle} disabled={authProviderLoading} aria-busy={authProviderLoading}>
@@ -2601,6 +2657,48 @@ function App() {
               {accountType === 'client' ? 'Vous êtes vendeur ? Accéder à l’inscription professionnelle' : 'Revenir à la création de compte client'}
             </button>}
             </>}
+
+            {confirmationEmail && !passwordRecoveryMode && <section className="auth-otp-step" aria-labelledby="otp-title">
+              <span className="auth-otp-icon" aria-hidden="true"><FontAwesomeIcon icon={faEnvelope} /></span>
+              <h3 id="otp-title">Vérifiez votre adresse e-mail</h3>
+              <p>Nous avons envoyé un code de vérification à 6 chiffres à <strong>{confirmationEmail}</strong>.</p>
+              <form className="account-form auth-form auth-otp-form" onSubmit={verifySignupCode}>
+                <label htmlFor="signup-otp">Code de vérification</label>
+                <input
+                  id="signup-otp"
+                  name="token"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  value={confirmationCode}
+                  onChange={event => {
+                    setConfirmationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+                    setConfirmationError('');
+                  }}
+                  placeholder="000000"
+                  aria-describedby={confirmationError ? 'signup-otp-error' : 'signup-otp-hint'}
+                  aria-invalid={Boolean(confirmationError)}
+                />
+                {confirmationError
+                  ? <p className="auth-otp-error" id="signup-otp-error" role="alert">{confirmationError}</p>
+                  : <p className="auth-otp-hint" id="signup-otp-hint">Le code peut expirer. Consultez aussi vos courriers indésirables.</p>}
+                <button className="button button-primary auth-submit" type="submit" disabled={confirmationSubmitting || confirmationCode.length !== 6}>
+                  {confirmationSubmitting ? 'Vérification…' : 'Vérifier mon adresse'}
+                </button>
+              </form>
+              <button className="auth-otp-resend" type="button" onClick={resendConfirmationEmail} disabled={confirmationResending || confirmationSubmitting}>
+                {confirmationResending ? 'Envoi du nouveau code…' : 'Renvoyer le code'}
+              </button>
+              <button className="auth-vendor-link" type="button" onClick={() => {
+                setConfirmationEmail('');
+                setConfirmationCode('');
+                setConfirmationError('');
+                setAccountMode('login');
+              }}>Retour à la connexion</button>
+            </section>}
 
             {passwordRecoveryMode === 'request' && <form className="account-form auth-form" onSubmit={sendPasswordRecovery}>
               <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
