@@ -422,6 +422,12 @@ function normalizeDrcPhone(value) {
   return '';
 }
 
+function isEmailDeliveryError(error) {
+  const detail = `${error?.code || ''} ${error?.message || ''}`.toLowerCase();
+  return /error sending confirmation email|could not send email/.test(detail)
+    || (error?.code === 'unexpected_failure' && error?.status === 500);
+}
+
 function PasswordField({ label, id, className = '', ...inputProps }) {
   const [visible, setVisible] = useState(false);
   return <div className={`auth-password-field ${className}`.trim()}>
@@ -1694,6 +1700,8 @@ function App() {
       setAccountSubmitting(false);
       console.error('Échec de l’authentification Supabase.', result.error);
       const authError = `${result.error.code || ''} ${result.error.message || ''}`.toLowerCase();
+      const databaseSignupFailure = /database error (saving|creating) new user|trigger.*(profile|shop)|coordonnées et la présentation de la boutique/.test(authError);
+      const emailDeliveryFailure = registering && !databaseSignupFailure && isEmailDeliveryError(result.error);
       const message = /already registered|already exists|user_already_exists/.test(authError)
         ? 'Cette adresse e-mail est déjà utilisée. Connectez-vous ou choisissez une autre adresse.'
         : /invalid login credentials|invalid_credentials/.test(authError)
@@ -1708,10 +1716,12 @@ function App() {
                   ? 'La limite d’envoi d’e-mails est atteinte. Attendez un peu avant de réessayer.'
                   : /signup.*disabled|signups not allowed/.test(authError)
                     ? 'La création de comptes est temporairement désactivée. Réessayez plus tard.'
-                    : /database error (saving|creating) new user|trigger.*(profile|shop)|coordonnées et la présentation de la boutique/.test(authError)
+                    : databaseSignupFailure
                       ? 'Supabase n’a pas pu enregistrer le profil ou la boutique. Vérifiez les informations obligatoires et la configuration du déclencheur de création de compte.'
-              : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
-      if (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)) {
+                      : emailDeliveryFailure
+                        ? 'L’envoi du code de vérification a été refusé. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine; vous pourrez ensuite renvoyer le code.'
+                        : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
+      if (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError) || emailDeliveryFailure) {
         setConfirmationEmail(email);
         setConfirmationCode('');
         setConfirmationError('');
@@ -1782,6 +1792,8 @@ function App() {
         ? 'L’envoi d’e-mails n’est pas autorisé pour cette adresse. Configurez un service d’envoi d’e-mails.'
         : /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || error.status === 429
           ? 'La limite d’envoi d’e-mails est atteinte. Attendez un peu avant de réessayer.'
+          : isEmailDeliveryError(error)
+            ? 'Le fournisseur a refusé l’envoi. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine.'
           : 'Le nouveau code n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.';
       setConfirmationError(message);
       setNotice(message);
