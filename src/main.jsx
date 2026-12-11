@@ -1752,6 +1752,7 @@ function App() {
     const phone = normalizeDrcPhone(form.get('phone'));
     const shopName = String(form.get('shopName') || '').trim();
     const shopCategory = String(form.get('shopCategory') || '').trim();
+    const homeAddress = String(form.get('homeAddress') || '').trim();
 
     if (registering && (!fullName || !phone || password.length < 8)) {
       setNotice(!fullName
@@ -1776,13 +1777,13 @@ function App() {
       role: accountType,
       full_name: fullName,
       phone,
-      home_address: String(form.get('homeAddress') || '').trim(),
+      home_address: homeAddress,
       shop_name: shopName,
       shop_phone: phone,
       shop_location: String(form.get('shopLocation') || '').trim(),
-      shop_address: '',
+      shop_address: homeAddress || 'Goma',
       shop_category: shopCategory,
-      shop_description: '',
+      shop_description: 'Boutique locale sur SokoTN.',
       shop_services: String(form.get('shopServices') || '').trim(),
       shop_business_id: String(form.get('shopBusinessId') || '').trim()
     };
@@ -3202,14 +3203,6 @@ function App() {
               <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'register' })}>Créer un compte</button>
             </div>
 
-            {accountMode === 'register' && <div className="auth-role-block">
-              <p>Choisissez votre type de compte</p>
-              <div className="role-selector" role="group" aria-label="Type de compte">
-                <button type="button" className={accountType === 'client' ? 'active' : ''} aria-pressed={accountType === 'client'} onClick={() => resetAuthForm({ mode: 'register', type: 'client' })}><FontAwesomeIcon icon={faUser} /><span><strong>Compte Client</strong><small>Acheter et suivre vos commandes</small></span></button>
-                <button type="button" className={accountType === 'vendeur' ? 'active' : ''} aria-pressed={accountType === 'vendeur'} onClick={() => resetAuthForm({ mode: 'register', type: 'vendeur' })}><FontAwesomeIcon icon={faStore} /><span><strong>Compte Vendeur</strong><small>Présenter votre boutique</small></span></button>
-              </div>
-            </div>}
-
             <form key={`${accountMode}-${accountType}-${authFormVersion}`} className="account-form auth-form" onSubmit={submitAccount}>
               {accountMode === 'register' && <label className="account-field-full">Nom complet<input name="name" autoComplete="name" required placeholder="Votre nom" /></label>}
 
@@ -3239,6 +3232,18 @@ function App() {
                 {!authProviderLoading && <FontAwesomeIcon className="google-button-arrow" icon={faArrowRight} />}
               </button>
             </>}
+            {accountMode === 'register' && accountType === 'client' && <aside className="auth-vendor-promo">
+              <span className="auth-vendor-promo-icon" aria-hidden="true"><FontAwesomeIcon icon={faStore} /></span>
+              <div className="auth-vendor-promo-copy">
+                <p className="auth-vendor-promo-eyebrow">Vous êtes commerçant ?</p>
+                <h3>Présentez votre boutique</h3>
+                <p>Rejoignez SokoTN et faites découvrir vos produits aux clients de votre région.</p>
+              </div>
+              <button type="button" className="auth-vendor-promo-action" onClick={() => {
+                resetAuthForm({ mode: 'register', type: 'vendeur' });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}>Créer un compte vendeur<FontAwesomeIcon icon={faArrowRight} /></button>
+            </aside>}
             </>}
 
             {confirmationEmail && !passwordRecoveryMode && <section className="auth-otp-step" aria-labelledby="otp-title">
