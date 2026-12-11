@@ -433,12 +433,6 @@ function normalizeDrcPhone(value) {
   return '';
 }
 
-function isEmailDeliveryError(error) {
-  const detail = `${error?.code || ''} ${error?.message || ''}`.toLowerCase();
-  return /error sending confirmation email|could not send email/.test(detail)
-    || (error?.code === 'unexpected_failure' && error?.status === 500);
-}
-
 function PasswordField({ label, id, className = '', ...inputProps }) {
   const [visible, setVisible] = useState(false);
   return <div className={`auth-password-field ${className}`.trim()}>
@@ -567,15 +561,6 @@ function App() {
   const [profilePhotoPreview, setProfilePhotoPreview] = useState('');
   const [sessionLoading, setSessionLoading] = useState(Boolean(supabase));
   const [accountSubmitting, setAccountSubmitting] = useState(false);
-  const [confirmationEmail, setConfirmationEmail] = useState('');
-  const [confirmationResending, setConfirmationResending] = useState(false);
-  const [confirmationCode, setConfirmationCode] = useState('');
-  const [confirmationResendCountdown, setConfirmationResendCountdown] = useState(0);
-  const [confirmationSubmitting, setConfirmationSubmitting] = useState(false);
-  const [confirmationError, setConfirmationError] = useState('');
-  const [confirmationMessage, setConfirmationMessage] = useState('');
-  const [confirmationDeliveryFailed, setConfirmationDeliveryFailed] = useState(false);
-  const confirmationCodeInputRef = useRef(null);
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState('');
   const [databaseProducts, setDatabaseProducts] = useState([]);
   const [databaseShops, setDatabaseShops] = useState([]);
@@ -1085,16 +1070,6 @@ function App() {
   useEffect(() => { localStorage.setItem(STORAGE.currency, JSON.stringify(displayCurrency)); }, [displayCurrency]);
   useEffect(() => { localStorage.setItem(STORAGE.notificationPreferences, JSON.stringify(notificationPreferenceMap)); }, [notificationPreferenceMap]);
   useEffect(() => { localStorage.setItem(STORAGE.messageFilters, JSON.stringify(customMessageFiltersByUser)); }, [customMessageFiltersByUser]);
-  useEffect(() => {
-    if (!confirmationEmail || confirmationResendCountdown <= 0) return undefined;
-    const timer = window.setInterval(() => {
-      setConfirmationResendCountdown(current => Math.max(0, current - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [confirmationEmail, confirmationResendCountdown > 0]);
-  useEffect(() => {
-    if (confirmationEmail) confirmationCodeInputRef.current?.focus();
-  }, [confirmationEmail]);
   useEffect(() => {
     if (!bulkMenuOpen) return undefined;
     const handleMenuDismiss = event => {
@@ -1723,14 +1698,6 @@ function App() {
     setAccountMode(mode);
     setAccountType(type);
     setAuthFormVersion(version => version + 1);
-    setConfirmationEmail('');
-    setConfirmationCode('');
-    setConfirmationResendCountdown(0);
-    setConfirmationError('');
-    setConfirmationMessage('');
-    setConfirmationDeliveryFailed(false);
-    setConfirmationResending(false);
-    setConfirmationSubmitting(false);
     setPasswordRecoveryMode(recoveryMode);
     setAuthProviderLoading(false);
     setAccountSubmitting(false);
@@ -1808,8 +1775,6 @@ function App() {
       console.error('Échec de l’authentification Supabase.', result.error);
       const authError = `${result.error.code || ''} ${result.error.message || ''}`.toLowerCase();
       const databaseSignupFailure = /database error (saving|creating) new user|trigger.*(profile|shop)|coordonnées et la présentation de la boutique/.test(authError);
-      const emailDeliveryFailure = registering && !databaseSignupFailure
-        && (isEmailDeliveryError(result.error) || /email_address_not_authorized/.test(authError));
       const message = /already registered|already exists|user_already_exists/.test(authError)
         ? 'Cette adresse e-mail est déjà utilisée. Connectez-vous ou choisissez une autre adresse.'
         : /invalid login credentials|invalid_credentials/.test(authError)
@@ -1817,61 +1782,30 @@ function App() {
           : /password.*(weak|short)|weak_password/.test(authError)
             ? 'Choisissez un mot de passe plus sûr, avec au moins 8 caractères.'
             : /email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)
-              ? 'Votre adresse n’est pas encore vérifiée. Saisissez le code à 6 chiffres ou demandez-en un nouveau.'
-              : /email_address_not_authorized/.test(authError)
-                ? 'L’envoi d’e-mails n’est pas encore autorisé pour cette adresse. Configurez un service d’envoi d’e-mails pour permettre les inscriptions.'
-                : /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || result.error.status === 429
-                  ? 'La limite d’envoi d’e-mails est atteinte. Attendez un peu avant de réessayer.'
-                  : /signup.*disabled|signups not allowed/.test(authError)
-                    ? 'La création de comptes est temporairement désactivée. Réessayez plus tard.'
-                    : databaseSignupFailure
-                      ? 'Supabase n’a pas pu enregistrer le profil ou la boutique. Vérifiez les informations obligatoires et la configuration du déclencheur de création de compte.'
-                      : emailDeliveryFailure
-                        ? 'L’envoi du code de vérification a été refusé. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine; vous pourrez ensuite renvoyer le code.'
-                        : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
-      const emailRateLimited = /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || result.error.status === 429;
-      if (registering && (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError) || emailDeliveryFailure || emailRateLimited)) {
-        setConfirmationEmail(email);
-        setConfirmationCode('');
-        setConfirmationResendCountdown(emailRateLimited ? 30 : 0);
-        setConfirmationError(emailDeliveryFailure || emailRateLimited ? message : '');
-        setConfirmationMessage('');
-        setConfirmationDeliveryFailed(emailDeliveryFailure);
-      }
+              ? 'Ce compte attend encore une confirmation. Contactez le support pour le faire activer.'
+              : /signup.*disabled|signups not allowed/.test(authError)
+                ? 'La création de comptes est temporairement désactivée. Réessayez plus tard.'
+                : /too many requests|rate limit/.test(authError) || result.error.status === 429
+                  ? 'Trop de tentatives. Attendez un peu avant de réessayer.'
+                  : databaseSignupFailure
+                    ? 'Supabase n’a pas pu enregistrer le profil ou la boutique. Vérifiez les informations obligatoires et la configuration du déclencheur de création de compte.'
+                    : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
       setNotice(message);
       return;
     }
 
     if (registering && result.data.user && !result.data.session && result.data.user.identities?.length === 0) {
       setAccountSubmitting(false);
-      setConfirmationEmail('');
-      setConfirmationCode('');
-      setConfirmationResendCountdown(0);
-      setConfirmationError('');
-      setConfirmationMessage('');
-      setConfirmationDeliveryFailed(false);
-      setNotice('Aucun nouveau compte n’a été créé avec cette adresse. Si vous avez déjà commencé l’inscription, vérifiez vos e-mails; sinon, connectez-vous.');
+      setNotice('Cette adresse e-mail est déjà associée à un compte. Connectez-vous ou utilisez une autre adresse.');
       return;
     }
 
     if (registering && !result.data.session) {
       setAccountSubmitting(false);
-      setConfirmationEmail(email);
-      setConfirmationCode('');
-      setConfirmationResendCountdown(30);
-      setConfirmationError('');
-      setConfirmationMessage('Code envoyé. Vérifiez votre boîte de réception et vos courriers indésirables.');
-      setConfirmationDeliveryFailed(false);
-      setNotice('Compte créé. Saisissez le code à 6 chiffres envoyé par e-mail pour vérifier votre adresse.');
+      setNotice('Le compte a été créé, mais Supabase n’a pas ouvert de session. Vérifiez que la confirmation d’adresse e-mail est désactivée dans Supabase Auth.');
       return;
     }
 
-    setConfirmationEmail('');
-    setConfirmationCode('');
-    setConfirmationResendCountdown(0);
-    setConfirmationError('');
-    setConfirmationMessage('');
-    setConfirmationDeliveryFailed(false);
     if (result.data.user) {
       try {
         const nextProfile = await fetchUserProfile(result.data.user);
@@ -1889,94 +1823,6 @@ function App() {
 
     if (!result.data.user) setAccountSubmitting(false);
     setNotice(accountMode === 'register' ? 'Votre compte est créé.' : 'Vous êtes connecté.');
-  }
-
-  async function resendConfirmationEmail() {
-    if (!supabase || !confirmationEmail || confirmationResending) return;
-    const requestEpoch = ++authRequestEpoch.current;
-    setConfirmationResending(true);
-    try {
-      const { error } = await supabase.auth.resend({
-        type: 'signup',
-        email: confirmationEmail
-      });
-      if (error) throw error;
-      if (requestEpoch !== authRequestEpoch.current) return;
-      setConfirmationCode('');
-      setConfirmationResendCountdown(30);
-      setConfirmationError('');
-      setConfirmationMessage('Un nouveau code vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
-      setConfirmationDeliveryFailed(false);
-      setNotice('Un nouveau code à 6 chiffres vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
-    } catch (error) {
-      if (requestEpoch !== authRequestEpoch.current) return;
-      console.error('Impossible de renvoyer l’e-mail de confirmation.', error);
-      const authError = `${error.code || ''} ${error.message || ''}`.toLowerCase();
-      const message = /email_address_not_authorized/.test(authError)
-        ? 'L’envoi d’e-mails n’est pas autorisé pour cette adresse. Configurez un service d’envoi d’e-mails.'
-        : /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || error.status === 429
-          ? 'La limite d’envoi d’e-mails est atteinte. Attendez un peu avant de réessayer.'
-          : isEmailDeliveryError(error)
-            ? 'Le fournisseur a refusé l’envoi. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine.'
-          : 'Le nouveau code n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.';
-      setConfirmationError(message);
-      setConfirmationDeliveryFailed(isEmailDeliveryError(error) || /email_address_not_authorized/.test(authError));
-      if (/over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || error.status === 429) {
-        setConfirmationResendCountdown(30);
-      }
-      setConfirmationMessage('');
-      setNotice(message);
-    } finally {
-      if (requestEpoch === authRequestEpoch.current) setConfirmationResending(false);
-    }
-  }
-
-  async function verifySignupCode(event) {
-    event.preventDefault();
-    if (!supabase || !confirmationEmail || confirmationSubmitting) return;
-
-    if (!/^\d{6}$/.test(confirmationCode)) {
-      setConfirmationError('Saisissez les 6 chiffres du code reçu par e-mail.');
-      return;
-    }
-
-    const requestEpoch = ++authRequestEpoch.current;
-    setConfirmationSubmitting(true);
-    setConfirmationError('');
-    try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: confirmationEmail,
-        token: confirmationCode,
-        type: 'signup'
-      });
-      if (error) throw error;
-      if (!data.session || !data.user) {
-        throw new Error('La vérification n’a pas ouvert de session.');
-      }
-      if (requestEpoch !== authRequestEpoch.current) return;
-
-      setSessionLoading(true);
-      setConfirmationEmail('');
-      setConfirmationCode('');
-      setConfirmationResendCountdown(0);
-      setConfirmationError('');
-      setConfirmationMessage('');
-      setConfirmationDeliveryFailed(false);
-      setNotice('Adresse e-mail vérifiée. Chargement de votre compte…');
-    } catch (error) {
-      if (requestEpoch !== authRequestEpoch.current) return;
-      console.error('Impossible de vérifier le code d’inscription.', error);
-      const authError = `${error.code || ''} ${error.message || ''}`.toLowerCase();
-      const message = /expired/.test(authError)
-        ? 'Ce code a expiré. Demandez un nouveau code et réessayez.'
-        : /invalid|otp|token/.test(authError)
-          ? 'Ce code est invalide ou expiré. Vérifiez les 6 chiffres ou demandez un nouveau code.'
-          : 'La vérification a échoué. Vérifiez votre connexion et réessayez.';
-      setConfirmationError(message);
-      setNotice(message);
-    } finally {
-      if (requestEpoch === authRequestEpoch.current) setConfirmationSubmitting(false);
-    }
   }
 
   async function sendPasswordRecovery(event) {
@@ -3192,12 +3038,12 @@ function App() {
           </div>
           <div className="auth-panel-body">
             <div className="auth-heading">
-              <p className="auth-eyebrow">{confirmationEmail && !passwordRecoveryMode ? 'VÉRIFICATION E-MAIL' : passwordRecoveryMode ? 'SÉCURITÉ DU COMPTE' : accountMode === 'register' ? (accountType === 'vendeur' ? 'ESPACE PROFESSIONNEL' : 'VOTRE ESPACE SOKOTN') : 'VOTRE ESPACE SOKOTN'}</p>
-              <h2 id="auth-title">{confirmationEmail && !passwordRecoveryMode ? 'Vérifiez votre adresse e-mail' : passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
-              <p>{confirmationEmail && !passwordRecoveryMode ? 'Saisissez le code à 6 chiffres envoyé à votre adresse pour activer votre compte.' : passwordRecoveryMode ? 'Nous vous accompagnons pour retrouver l’accès à votre compte SokoTN.' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Présentez votre activité aux clients de votre région.' : 'Quelques informations et vous êtes prêt à découvrir le marché.') : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
+              <p className="auth-eyebrow">{passwordRecoveryMode ? 'SÉCURITÉ DU COMPTE' : accountMode === 'register' ? (accountType === 'vendeur' ? 'ESPACE PROFESSIONNEL' : 'VOTRE ESPACE SOKOTN') : 'VOTRE ESPACE SOKOTN'}</p>
+              <h2 id="auth-title">{passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
+              <p>{passwordRecoveryMode ? 'Nous vous accompagnons pour retrouver l’accès à votre compte SokoTN.' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Présentez votre activité aux clients de votre région.' : 'Quelques informations et vous êtes prêt à découvrir le marché.') : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
             </div>
 
-            {!passwordRecoveryMode && !confirmationEmail && <>
+            {!passwordRecoveryMode && <>
             <div className="auth-tabs" aria-label="Choisir une action">
               <button type="button" aria-pressed={accountMode === 'login'} className={accountMode === 'login' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'login' })}>Se connecter</button>
               <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'register' })}>Créer un compte</button>
@@ -3245,56 +3091,6 @@ function App() {
               }}>Créer un compte vendeur<FontAwesomeIcon icon={faArrowRight} /></button>
             </aside>}
             </>}
-
-            {confirmationEmail && !passwordRecoveryMode && <section className="auth-otp-step" aria-labelledby="otp-title">
-              <span className="auth-otp-icon" aria-hidden="true"><FontAwesomeIcon icon={faEnvelope} /></span>
-              <h3 id="otp-title">Vérifiez votre adresse e-mail</h3>
-              <p>{confirmationDeliveryFailed
-                ? <>L’envoi du code à <strong>{confirmationEmail}</strong> a échoué. Consultez le message ci-dessous, puis réessayez le renvoi.</>
-                : <>Un code de vérification à 6 chiffres a été demandé pour <strong>{confirmationEmail}</strong>.</>}</p>
-              <form className="account-form auth-form auth-otp-form" onSubmit={verifySignupCode} aria-busy={confirmationSubmitting}>
-                <label className="auth-otp-field-label" htmlFor="signup-otp">Code de vérification</label>
-                <div className={`auth-otp-cells${confirmationError ? ' has-error' : ''}`} onClick={() => confirmationCodeInputRef.current?.focus()}>
-                  <input
-                    ref={confirmationCodeInputRef}
-                    className="auth-otp-real-input"
-                    id="signup-otp"
-                    name="token"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    value={confirmationCode}
-                    onChange={event => {
-                      setConfirmationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
-                      setConfirmationError('');
-                    }}
-                    onPaste={event => {
-                      event.preventDefault();
-                      setConfirmationCode(event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6));
-                      setConfirmationError('');
-                    }}
-                    aria-label="Code de vérification à 6 chiffres"
-                    aria-describedby={confirmationError ? 'signup-otp-error' : 'signup-otp-hint'}
-                    aria-invalid={Boolean(confirmationError)}
-                  />
-                  <span className="auth-otp-cells-display" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span className={`${confirmationCode[index] ? 'is-filled' : ''}${confirmationCode.length === index ? ' is-current' : ''}`} key={index}>{confirmationCode[index] || ''}</span>)}</span>
-                </div>
-                {confirmationError
-                  ? <p className="auth-otp-error" id="signup-otp-error" role="alert">{confirmationError}</p>
-                  : <p className="auth-otp-hint" id="signup-otp-hint">Le code peut expirer. Consultez aussi vos courriers indésirables.</p>}
-                {confirmationMessage && <p className="auth-otp-success" role="status">{confirmationMessage}</p>}
-                <button className="button button-primary auth-submit" type="submit" disabled={confirmationSubmitting || confirmationCode.length !== 6}>
-                  {confirmationSubmitting ? 'Vérification…' : 'Vérifier mon adresse'}
-                </button>
-              </form>
-              <button className="auth-otp-resend" type="button" onClick={resendConfirmationEmail} disabled={confirmationResending || confirmationSubmitting || confirmationResendCountdown > 0}>
-                {confirmationResending ? 'Envoi du nouveau code…' : confirmationResendCountdown > 0 ? `Renvoyer le code dans 0:${String(confirmationResendCountdown).padStart(2, '0')}` : 'Renvoyer le code'}
-              </button>
-              <button className="auth-vendor-link" type="button" onClick={() => resetAuthForm({ mode: 'login' })}>Retour à la connexion</button>
-            </section>}
 
             {passwordRecoveryMode === 'request' && <form className="account-form auth-form" onSubmit={sendPasswordRecovery}>
               <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>

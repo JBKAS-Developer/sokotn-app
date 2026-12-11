@@ -31,25 +31,17 @@ SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Les 
 7. Exécutez `supabase/migrations/20261204122500_message_realtime.sql` pour activer la réception en direct des messages.
 8. Dans Supabase → Authentication → Providers, activez Google et renseignez l’identifiant/secret OAuth Google. Ajoutez l’URL du site local et l’URL de production dans la liste des redirections autorisées.
 9. Exécutez `supabase/migrations/20261204130000_marketplace_features.sql` pour activer le carnet d'adresses, les boutiques suivies, les coupons, les retours, les demandes de retrait, les statistiques de vues, les promotions, les zones de livraison et le dépôt privé des justificatifs KYC.
-10. Exécutez `supabase/migrations/20261209120000_seller_signup_rate_limit.sql` pour activer la limite anti-abus de l’inscription vendeur sans OTP.
-11. Connectez le CLI au bon projet (`supabase login`, puis `supabase link --project-ref <référence-du-projet>`) et déployez `supabase functions deploy seller-signup`. Cette fonction crée les comptes vendeurs confirmés côté serveur, puis l’application ouvre une session avec le mot de passe choisi. La fonction utilise `SUPABASE_SERVICE_ROLE_KEY` uniquement dans l’environnement Edge; ne copiez jamais cette clé dans `.env.local`, le navigateur ou GitHub.
-12. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
-13. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+10. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
+11. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
 
-## Inscription vendeur sans OTP
+## Inscription sans confirmation par e-mail
 
-- Le parcours vendeur appelle la fonction Edge `seller-signup`. Elle crée le compte Auth avec l’adresse automatiquement confirmée, puis le navigateur ouvre une session par e-mail et mot de passe. Aucun OTP ou e-mail de confirmation n’est envoyé au vendeur.
-- Ce contournement est limité au rôle vendeur. Le parcours client et ses réglages de confirmation e-mail restent inchangés.
-- La fonction est publique pour permettre l’inscription, impose une limite de cinq tentatives par adresse IP et par heure, valide les champs côté serveur et n’accepte que la création du rôle vendeur. La clé `service_role` ne quitte jamais la fonction Edge.
-- Le trigger `on_auth_user_created` crée le profil et la boutique dans la même transaction que le compte Auth. Si le vendeur ne saisit pas de présentation, l’application transmet une courte description par défaut afin de satisfaire le schéma de la boutique.
-- L’inscription vendeur ne fonctionnera pas dans un environnement où la migration de limite ou la fonction Edge n’a pas encore été appliquée/déployée. Un push Git vers Vercel ne déploie pas les fonctions Supabase automatiquement.
+- Les inscriptions client et vendeur créent directement une session Supabase, sans code OTP ni e-mail de confirmation.
+- `supabase/config.toml` définit `auth.email.enable_confirmations = false`. Pour répercuter ce réglage sur le projet lié, vérifiez `supabase config diff`, puis lancez `supabase config push`.
+- Le trigger `on_auth_user_created` crée le profil et, pour les vendeurs, la boutique dans la même transaction que le compte Auth.
+- Les adresses e-mail ne sont pas vérifiées. La réinitialisation du mot de passe continue d’envoyer un lien et nécessite un SMTP configuré dans Supabase; gardez les identifiants SMTP dans Supabase, jamais dans le navigateur, `.env.local` ou GitHub.
 - Configurez **Site URL** avec `https://sokotn-app.vercel.app` et ajoutez `https://sokotn-app.vercel.app/**`, `http://localhost:5173/**` et `http://localhost:3000/**` aux URL de redirection autorisées.
-- La réinitialisation du mot de passe continue d'envoyer un lien par e-mail; configurez un fournisseur SMTP autorisé dans **Authentication → SMTP Settings** avec une adresse d'expéditeur vérifiée. Avec Resend, le domaine de l'adresse d'expédition doit être vérifié et l'adresse `From` doit utiliser ce domaine.
 - L'inscription exige un nom complet et un numéro valide; les numéros locaux congolais sont normalisés au format `+243…`. Une connexion client Google sans numéro reste possible et propose de compléter le profil après connexion.
-- Depuis l'écran de connexion, **Mot de passe oublié ?** envoie un lien de récupération à l'origine active du site. L'événement `PASSWORD_RECOVERY` ouvre le formulaire de nouveau mot de passe, dont l'enregistrement appelle `auth.updateUser({ password })`. Autorisez les origines de production et locales ci-dessus dans les URL de redirection Supabase.
-- Configurez **Site URL** avec `https://sokotn-app.vercel.app` et ajoutez `https://sokotn-app.vercel.app/**`, `http://localhost:5173/**` et `http://localhost:3000/**` aux URL de redirection autorisées.
-- La réinitialisation du mot de passe continue d'envoyer un lien par e-mail; configurez un fournisseur SMTP autorisé dans **Authentication → SMTP Settings** avec une adresse d'expéditeur vérifiée. Avec Resend, le domaine de l'adresse d'expédition doit être vérifié et l'adresse `From` doit utiliser ce domaine.
-- L'inscription par e-mail exige un nom complet et un numéro valide; les numéros locaux congolais sont normalisés au format `+243…` avant d'être copiés dans `profiles`. L'inscription vendeur exige aussi les coordonnées et la présentation de la boutique; services et numéro d'enregistrement restent facultatifs. Une connexion client Google sans numéro reste possible et propose de compléter le profil après connexion.
 - Depuis l'écran de connexion, **Mot de passe oublié ?** envoie un lien de récupération à l'origine active du site. L'événement `PASSWORD_RECOVERY` ouvre le formulaire de nouveau mot de passe, dont l'enregistrement appelle `auth.updateUser({ password })`. Autorisez les origines de production et locales ci-dessus dans les URL de redirection Supabase.
 
 ### Auth et données applicatives
