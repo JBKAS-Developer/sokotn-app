@@ -1,0 +1,14 @@
+project_id = "sokotn"
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+
+[auth.email.template.confirmation]
+subject = "Votre code de vérification Soko TN"
+content_path = "./supabase/templates/confirmation.html"
+
+[functions.seller-signup]
+verify_jwt = false

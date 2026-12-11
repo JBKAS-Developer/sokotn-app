@@ -23,6 +23,7 @@ export function mapProduct(row) {
     price: Number(row.price_fc),
     originalPrice: row.original_price_fc == null ? null : Number(row.original_price_fc),
     promotionEndsAt: row.promotion_ends_at || null,
+    createdAt: row.created_at || '',
     views: Number(row.view_count || 0),
     stock: row.stock,
     shopId: row.shop_id,

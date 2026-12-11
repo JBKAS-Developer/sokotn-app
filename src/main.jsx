@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowRight,
+  faArrowLeft,
   faBars,
   faBell,
   faBolt,
@@ -12,22 +13,28 @@ import {
   faChevronDown,
   faChevronRight,
   faCircleUser,
+  faCamera,
   faClock,
   faCircleCheck,
   faCreditCard,
   faCommentDots,
   faHeart,
-  faEnvelope,
   faEllipsisVertical,
   faEye,
   faEyeSlash,
+  faEnvelope,
+  faLock,
   faHouse,
   faLocationDot,
   faMagnifyingGlass,
   faMinus,
   faPlus,
   faPhone,
+  faPen,
   faRobot,
+  faRightFromBracket,
+  faRotateLeft,
+  faCircleQuestion,
   faPaperPlane,
   faShirt,
   faShoppingBag,
@@ -38,6 +45,7 @@ import {
   faTruckFast,
   faUser,
   faUserPlus,
+  faUsers,
   faWandMagicSparkles,
   faXmark
 } from '@fortawesome/free-solid-svg-icons';
@@ -48,6 +56,7 @@ import KycUploads from './components/auth/KycUploads.jsx';
 import logo from '../LOGO1 SOKO SN.jpg.jpeg';
 import splashLogo from '../LOGO2 SOKO SN.png';
 import '../styles.css';
+import './styles/design-system.css';
 
 const STORAGE = {
   cart: 'sokotn_cart',
@@ -58,7 +67,9 @@ const STORAGE = {
   stories: 'sokotn_stories',
   conversations: 'sokotn_conversations',
   messageLabels: 'sokotn_message_labels',
-  currency: 'sokotn_currency'
+  currency: 'sokotn_currency',
+  notificationPreferences: 'sokotn_notification_preferences',
+  messageFilters: 'sokotn_custom_message_filters'
 };
 
 const categoryImages = {
@@ -369,14 +380,14 @@ function ProductStatusStory({ product, isDuplicate, onOpen }) {
 }
 
 const MENU_CATEGORIES = [
-  { id: 'food', label: 'Alimentation', products: ['food'], subcategories: ['Tout voir', 'Huile de palme', 'Boulangerie', 'Fruits et légumes', 'Riz et céréales'] },
-  { id: 'automobile', label: 'Automobile', products: ['automobile'], subcategories: ['Tout voir', 'Voitures', 'Vélos', 'Motos', 'Camions', 'Pièces et accessoires', 'Pneus'] },
-  { id: 'beauty', label: 'Beauté', products: ['beauty'], subcategories: ['Tout voir', 'Soins du visage', 'Maquillage', 'Parfums', 'Coiffure'] },
-  { id: 'construction', label: 'Construction', products: ['hardware', 'construction'], subcategories: ['Tout voir', 'Outils', 'Matériaux', 'Peinture', 'Quincaillerie'] },
-  { id: 'health', label: 'Santé', products: ['health'], subcategories: ['Tout voir', 'Pharmacie', 'Hygiène', 'Bien-être', 'Équipements'] },
-  { id: 'clothes', label: 'Vêtements', products: ['clothes'], subcategories: ['Tout voir', 'Mode femme', 'Mode homme', 'Chaussures', 'Bijoux', 'Ceintures', 'Montres'] },
-  { id: 'home', label: 'Électroménager', products: ['home'], subcategories: ['Tout voir', 'Ventilateurs', 'Cuisine', 'Réfrigérateurs', 'Maison'] },
-  { id: 'electronics', label: 'Électronique', products: ['phones', 'computers', 'accessories'], subcategories: ['Tout voir', 'Téléphones', 'Ordinateurs', 'Écouteurs', 'Accessoires'] }
+  { id: 'electronics', shopCategoryId: 'phones', label: 'Électronique & High-Tech', products: ['phones', 'computers', 'accessories'], subcategories: ['Tout voir', 'Téléphones', 'Ordinateurs', 'Écouteurs', 'Accessoires'] },
+  { id: 'clothes', shopCategoryId: 'clothes', label: 'Mode & Vêtements', products: ['clothes'], subcategories: ['Tout voir', 'Mode femme', 'Mode homme', 'Chaussures', 'Bijoux', 'Ceintures', 'Montres'] },
+  { id: 'food', shopCategoryId: 'food', label: 'Alimentation & Boissons', products: ['food'], subcategories: ['Tout voir', 'Huile de palme', 'Boulangerie', 'Fruits et légumes', 'Riz et céréales'] },
+  { id: 'home', shopCategoryId: 'home', label: 'Maison & Électroménager', products: ['home'], subcategories: ['Tout voir', 'Ventilateurs', 'Cuisine', 'Réfrigérateurs', 'Maison'] },
+  { id: 'beauty', shopCategoryId: 'beauty', label: 'Beauté & Soins', products: ['beauty'], subcategories: ['Tout voir', 'Soins du visage', 'Maquillage', 'Parfums', 'Coiffure'] },
+  { id: 'health', shopCategoryId: 'health', label: 'Santé & Bien-être', products: ['health'], subcategories: ['Tout voir', 'Pharmacie', 'Hygiène', 'Bien-être', 'Équipements'] },
+  { id: 'automobile', shopCategoryId: 'automobile', label: 'Auto & Moto', products: ['automobile'], subcategories: ['Tout voir', 'Voitures', 'Vélos', 'Motos', 'Camions', 'Pièces et accessoires', 'Pneus'] },
+  { id: 'construction', shopCategoryId: 'construction', label: 'Matériaux & Bricolage', products: ['hardware', 'construction'], subcategories: ['Tout voir', 'Outils', 'Matériaux', 'Peinture', 'Quincaillerie'] }
 ];
 
 const SERVICE_CARDS = [
@@ -388,10 +399,10 @@ const SERVICE_CARDS = [
 
 const navItems = [
   { id: 'accueil', label: 'Accueil', href: '#/', icon: faHouse },
-  { id: 'enregistres', label: 'Favoris', href: '#/enregistres', icon: faHeart },
+  { id: 'catalogue', label: 'Catalogue', href: '#/catalogue', icon: faMagnifyingGlass },
   { id: 'panier', label: 'Panier', href: '#/panier', icon: faShoppingCart },
   { id: 'messages', label: 'Messages', href: '#/messages', icon: faCommentDots },
-  { id: 'compte', label: 'Comptes', href: '#/compte', icon: faCircleUser }
+  { id: 'compte', label: 'Compte', href: '#/compte', icon: faCircleUser }
 ];
 
 function readStorage(key, fallback) {
@@ -431,7 +442,7 @@ function isEmailDeliveryError(error) {
 function PasswordField({ label, id, className = '', ...inputProps }) {
   const [visible, setVisible] = useState(false);
   return <div className={`auth-password-field ${className}`.trim()}>
-    <label htmlFor={id}>{label}</label>
+    <label className="auth-field-label" htmlFor={id}><FontAwesomeIcon icon={faLock} aria-hidden="true" />{label}</label>
     <span className="auth-password-control">
       <input {...inputProps} id={id} type={visible ? 'text' : 'password'} />
       <button
@@ -503,6 +514,7 @@ async function fetchUserProfile(user) {
 
 const USD_RATE = 2400;
 const USD_RATE_DATE = 'Taux fixe SokoTN';
+const moneyUSD = value => `$${(Number(value || 0) / USD_RATE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function openStreetMapEmbed(latitude, longitude) {
   const lat = Number(latitude);
@@ -551,13 +563,19 @@ function App() {
   const [cart, setCart] = useState([]);
   const [saved, setSaved] = useState([]);
   const [profile, setProfile] = useState(null);
+  const [accountView, setAccountView] = useState('home');
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState('');
   const [sessionLoading, setSessionLoading] = useState(Boolean(supabase));
   const [accountSubmitting, setAccountSubmitting] = useState(false);
   const [confirmationEmail, setConfirmationEmail] = useState('');
   const [confirmationResending, setConfirmationResending] = useState(false);
   const [confirmationCode, setConfirmationCode] = useState('');
+  const [confirmationResendCountdown, setConfirmationResendCountdown] = useState(0);
   const [confirmationSubmitting, setConfirmationSubmitting] = useState(false);
   const [confirmationError, setConfirmationError] = useState('');
+  const [confirmationMessage, setConfirmationMessage] = useState('');
+  const [confirmationDeliveryFailed, setConfirmationDeliveryFailed] = useState(false);
+  const confirmationCodeInputRef = useRef(null);
   const [passwordRecoveryMode, setPasswordRecoveryMode] = useState('');
   const [databaseProducts, setDatabaseProducts] = useState([]);
   const [databaseShops, setDatabaseShops] = useState([]);
@@ -574,7 +592,9 @@ function App() {
   const [selectedShop, setSelectedShop] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [deliveryFilter, setDeliveryFilter] = useState('');
+  const [catalogFiltersOpen, setCatalogFiltersOpen] = useState(false);
   const [databaseConversations, setDatabaseConversations] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(Boolean(supabase));
   const databaseConversationsRef = useRef(databaseConversations);
   databaseConversationsRef.current = databaseConversations;
   const [databaseOrders, setDatabaseOrders] = useState([]);
@@ -611,30 +631,55 @@ function App() {
   const [storyViewer, setStoryViewer] = useState(null);
   const [stories, setStories] = useState([]);
   const [storiesLoading, setStoriesLoading] = useState(Boolean(supabase));
+  const [seenStoryIds, setSeenStoryIds] = useState(() => {
+    const stored = readStorage('sokotn_seen_stories', []);
+    return Array.isArray(stored) ? stored : [];
+  });
   const [displayCurrency, setDisplayCurrency] = useState(() => readStorage(STORAGE.currency, 'FC'));
+  const [notificationPreferenceMap, setNotificationPreferenceMap] = useState(() => readStorage(STORAGE.notificationPreferences, {}));
   const [messageSearch, setMessageSearch] = useState('');
   const [activeConversation, setActiveConversation] = useState(() => getRoute().page === 'messages' ? getRoute().id : '');
   const [conversationMessages, setConversationMessages] = useState({});
   const [messageLabels, setMessageLabels] = useState([]);
   const [conversationLabelMembers, setConversationLabelMembers] = useState({});
+  const [customMessageFiltersByUser, setCustomMessageFiltersByUser] = useState(() => {
+    const stored = readStorage(STORAGE.messageFilters, {});
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  });
+  const [filterComposerOpen, setFilterComposerOpen] = useState(false);
+  const [filterNameDraft, setFilterNameDraft] = useState('');
+  const [filterDiscussionDraft, setFilterDiscussionDraft] = useState([]);
+  const [filterEditingId, setFilterEditingId] = useState('');
   const [hiddenConversationIds, setHiddenConversationIds] = useState([]);
   const [selectedConversations, setSelectedConversations] = useState([]);
+  const [selectionMode, setSelectionMode] = useState(false);
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
-  const [categoryComposer, setCategoryComposer] = useState(false);
-  const [categoryNameDraft, setCategoryNameDraft] = useState('');
-  const [categoryConversationDraft, setCategoryConversationDraft] = useState([]);
+  const [bulkSubmenu, setBulkSubmenu] = useState('');
+  const [selectionDeleteConfirm, setSelectionDeleteConfirm] = useState(false);
+  const [filterManagerOpen, setFilterManagerOpen] = useState(false);
+  const messageBulkAnchorRef = useRef(null);
   const [pendingStoryContext, setPendingStoryContext] = useState(null);
   const [messageDraft, setMessageDraft] = useState('');
   const [messageFilter, setMessageFilter] = useState('all');
-  const [profileEditing, setProfileEditing] = useState(false);
   const [profileSyncStatus, setProfileSyncStatus] = useState('idle');
+  const [profileAvatarFailed, setProfileAvatarFailed] = useState(false);
   const profileSaveRequested = useRef(false);
+  const longPressTimer = useRef(null);
+  const longPressTriggered = useRef(false);
   const [storyQueue, setStoryQueue] = useState([]);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
+  const [storyPaused, setStoryPaused] = useState(false);
+  const storyTouchStartX = useRef(null);
+  const threadScrollRef = useRef(null);
+  const [messageSending, setMessageSending] = useState(false);
   const [cashOnDelivery, setCashOnDelivery] = useState(true);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+
+  useEffect(() => () => {
+    if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
+  }, []);
 
   useEffect(() => {
     const closeTimer = window.setTimeout(() => setSplashPhase('closing'), 650);
@@ -774,6 +819,7 @@ function App() {
         if (active) {
           setProfile(null);
           setSessionLoading(false);
+          setMessagesLoading(false);
           setCart([]);
           setSaved([]);
           setDatabaseConversations([]);
@@ -786,6 +832,7 @@ function App() {
         return;
       }
       try {
+        if (active) setMessagesLoading(true);
         const nextProfile = await fetchUserProfile(session.user);
         if (active && currentEpoch === sessionEpoch) {
           setProfile(nextProfile);
@@ -807,7 +854,7 @@ function App() {
           setCart(cartResult.data.map(item => ({ id: item.product_id, qty: item.quantity })));
           const conversationsResult = await supabase
             .from('conversations')
-            .select('*, shops!conversations_shop_id_fkey(id, name, location, phone, owner_id, ai_enabled), messages!messages_conversation_id_fkey(*)')
+            .select('*, shops!conversations_shop_id_fkey(id, name, location, phone, logo_url, owner_id, ai_enabled), messages!messages_conversation_id_fkey(*)')
             .order('created_at', { ascending: false });
           if (conversationsResult.error) throw conversationsResult.error;
           if (!active || currentEpoch !== sessionEpoch) return;
@@ -831,6 +878,7 @@ function App() {
             };
           }).sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
           setDatabaseConversations(conversations);
+          setMessagesLoading(false);
           const [labelsResult, membershipsResult, statesResult] = await Promise.all([
             supabase.from('conversation_labels').select('id, name').eq('owner_id', session.user.id).order('created_at'),
             supabase.from('conversation_label_members').select('label_id, conversation_id').eq('owner_id', session.user.id),
@@ -869,6 +917,7 @@ function App() {
         if (active && currentEpoch === sessionEpoch) {
           lastSessionUserId = undefined;
           setSessionLoading(false);
+          setMessagesLoading(false);
           setNotice('Impossible de charger votre profil pour le moment.');
         }
       }
@@ -1034,18 +1083,53 @@ function App() {
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => { localStorage.setItem(STORAGE.currency, JSON.stringify(displayCurrency)); }, [displayCurrency]);
+  useEffect(() => { localStorage.setItem(STORAGE.notificationPreferences, JSON.stringify(notificationPreferenceMap)); }, [notificationPreferenceMap]);
+  useEffect(() => { localStorage.setItem(STORAGE.messageFilters, JSON.stringify(customMessageFiltersByUser)); }, [customMessageFiltersByUser]);
+  useEffect(() => {
+    if (!confirmationEmail || confirmationResendCountdown <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setConfirmationResendCountdown(current => Math.max(0, current - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [confirmationEmail, confirmationResendCountdown > 0]);
+  useEffect(() => {
+    if (confirmationEmail) confirmationCodeInputRef.current?.focus();
+  }, [confirmationEmail]);
+  useEffect(() => {
+    if (!bulkMenuOpen) return undefined;
+    const handleMenuDismiss = event => {
+      if (event.type === 'keydown') {
+        if (event.key === 'Escape') setBulkMenuOpen(false);
+        return;
+      }
+      if (!messageBulkAnchorRef.current?.contains(event.target)) setBulkMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handleMenuDismiss);
+    document.addEventListener('keydown', handleMenuDismiss);
+    return () => {
+      document.removeEventListener('pointerdown', handleMenuDismiss);
+      document.removeEventListener('keydown', handleMenuDismiss);
+    };
+  }, [bulkMenuOpen]);
+  useEffect(() => {
+    setAccountView('home');
+    setProfilePhotoPreview('');
+  }, [profile?.id]);
   useEffect(() => {
     const timer = window.setInterval(() => setSlideIndex(index => (index + 1) % 3), 5200);
     return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (!storyViewer) return undefined;
+    if (!storyViewer || storyPaused) return undefined;
     const timer = window.setTimeout(() => {
-      if (activeStoryIndex < storyQueue.length - 1) setActiveStoryIndex(index => index + 1);
-      else setStoryViewer(null);
+      moveStory(1);
     }, 5000);
     return () => window.clearTimeout(timer);
-  }, [storyViewer, activeStoryIndex, storyQueue.length]);
+  }, [storyViewer, storyPaused, activeStoryIndex, storyQueue.length]);
+  useEffect(() => {
+    const element = threadScrollRef.current;
+    if (route.page === 'messages' && element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+  }, [route.page, route.id, databaseConversations]);
   useEffect(() => {
     if (!selectedProduct && !storyViewer && !menuOpen) return undefined;
     const closeOverlays = event => {
@@ -1055,10 +1139,12 @@ function App() {
         setStoryViewer(null);
         setMenuOpen(false);
       }
+      if (storyViewer && event.key === 'ArrowRight') { event.preventDefault(); moveStory(1); }
+      if (storyViewer && event.key === 'ArrowLeft') { event.preventDefault(); moveStory(-1); }
     };
     window.addEventListener('keydown', closeOverlays);
     return () => window.removeEventListener('keydown', closeOverlays);
-  }, [menuOpen, selectedProduct, storyViewer]);
+  }, [activeStoryIndex, menuOpen, selectedProduct, storyQueue, storyViewer]);
   useEffect(() => {
     if (!supabase || !profile?.id) return undefined;
     let active = true;
@@ -1133,7 +1219,6 @@ function App() {
         setProfileSyncStatus('saved');
         if (profileSaveRequested.current) {
           profileSaveRequested.current = false;
-          setProfileEditing(false);
           setNotice('Profil et boutique enregistrés.');
         }
       }
@@ -1152,15 +1237,18 @@ function App() {
 
   const products = databaseProducts;
   const priceLabel = value => displayCurrency === 'USD'
-    ? `$${(Number(value || 0) / USD_RATE).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    ? moneyUSD(value)
     : money(value);
   const productImages = product => [...new Set([product.image, ...(product.images || [])].filter(image => typeof image === 'string' && image.length > 0))];
   const visibleStories = stories
     .filter(story => Date.now() - (story.createdAt || 0) < 24 * 60 * 60 * 1000)
     .filter(story => !supabase || isDatabaseId(story.id));
   const storyList = visibleStories;
+  const storyGroups = [...new Map(storyList.map(story => [story.shopId, storyList.filter(item => item.shopId === story.shopId)])).values()];
 
   const cartCount = cart.reduce((total, item) => total + (products.some(product => product.id === item.id) ? item.qty : 0), 0);
+  const unreadMessageCount = databaseConversations.reduce((total, conversation) => total + Number(conversation.unreadCount || 0), 0);
+  const unreadNotificationCount = databaseNotifications.filter(notification => notification.read_at == null && notification.is_read !== true).length;
   const activeCategory = MENU_CATEGORIES.find(category => category.id === route.id);
   const listedProducts = useMemo(() => {
     let result = [...products];
@@ -1204,6 +1292,7 @@ function App() {
     if (deliveryFilter === 'scheduled') result = result.filter(product => !product.delivery?.sameDay);
     if (sort === 'cheap') result.sort((a, b) => a.price - b.price);
     if (sort === 'expensive') result.sort((a, b) => b.price - a.price);
+    if (sort === 'newest') result.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
     return result;
   }, [activeCategory, deliveryFilter, inStockOnly, maximumPrice, minimumPrice, products, query, route.id, route.page, selectedShop, sort, subcategory]);
 
@@ -1225,6 +1314,7 @@ function App() {
   }, [products, query]);
 
   function navigate(href) {
+    setMenuOpen(false);
     if (location.hash === href) setRoute(getRoute());
     else location.hash = href;
   }
@@ -1233,6 +1323,7 @@ function App() {
     setSearchOpen(false);
     setSubcategory(child);
     setSort('popular');
+    setMenuOpen(false);
     navigate(`#/categorie/${category.id}`);
   }
 
@@ -1242,20 +1333,38 @@ function App() {
   }
 
   function openStoriesFor(story) {
-    const queue = storyList.filter(item => item.shopId === story.shopId);
+    const queue = storyGroups.find(group => group.some(item => item.id === story.id)) || [story];
     setStoryQueue(queue.length ? queue : [story]);
     setActiveStoryIndex(Math.max(0, queue.findIndex(item => item.id === story.id)));
+    setStoryPaused(false);
     setStoryViewer(story);
+    const seenIds = [...new Set([...seenStoryIds, ...queue.map(item => item.id)])];
+    setSeenStoryIds(seenIds);
+    try {
+      localStorage.setItem('sokotn_seen_stories', JSON.stringify(seenIds));
+    } catch (error) {
+      console.warn('Impossible de mémoriser les stories déjà consultées.', error);
+    }
     if (supabase && profile?.id && isDatabaseId(story.id)) void supabase.rpc('record_story_view', { p_story_id: story.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.'); });
   }
 
   function moveStory(direction = 1) {
     const nextIndex = activeStoryIndex + direction;
-    if (nextIndex < 0) return;
-    if (nextIndex >= storyQueue.length) { setStoryViewer(null); return; }
-    setActiveStoryIndex(nextIndex);
-    setStoryViewer(storyQueue[nextIndex]);
-    const nextStory = storyQueue[nextIndex];
+    let nextQueue = storyQueue;
+    let resolvedIndex = nextIndex;
+    if (nextIndex < 0 || nextIndex >= storyQueue.length) {
+      const groups = [...new Map(storyList.map(item => [item.shopId, storyList.filter(story => story.shopId === item.shopId)])).values()];
+      const groupIndex = groups.findIndex(group => group.some(item => item.shopId === storyViewer?.shopId));
+      const nextGroup = groups[groupIndex + direction];
+      if (!nextGroup) { setStoryViewer(null); setStoryPaused(false); return; }
+      nextQueue = nextGroup;
+      resolvedIndex = direction > 0 ? 0 : nextGroup.length - 1;
+      setStoryQueue(nextQueue);
+    }
+    setStoryPaused(false);
+    setActiveStoryIndex(resolvedIndex);
+    const nextStory = nextQueue[resolvedIndex];
+    setStoryViewer(nextStory);
     if (supabase && profile?.id && isDatabaseId(nextStory.id)) void supabase.rpc('record_story_view', { p_story_id: nextStory.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.'); });
   }
 
@@ -1356,7 +1465,7 @@ function App() {
   function sendConversationMessage(event) {
     event.preventDefault();
     const text = messageDraft.trim();
-    if (!text || !activeConversation) return;
+    if (!text || !activeConversation || messageSending) return;
     if (supabase && profile?.id) {
       const currentRemoteConversation = databaseConversations.find(conversation =>
         profile.type === 'vendeur'
@@ -1374,6 +1483,7 @@ function App() {
 
   async function sendRemoteMessage(text, currentConversation, selectedShop, storyContext = null) {
     let conversation = currentConversation;
+    setMessageSending(true);
     try {
       if (!conversation && profile?.type !== 'vendeur' && selectedShop) {
         const { data: shop, error: shopError } = await supabase
@@ -1472,6 +1582,8 @@ function App() {
     } catch (error) {
       console.error('Impossible d’envoyer le message dans Supabase.', error);
       setNotice(error.message || 'Le message n’a pas pu être envoyé.');
+    } finally {
+      setMessageSending(false);
     }
   }
 
@@ -1613,7 +1725,10 @@ function App() {
     setAuthFormVersion(version => version + 1);
     setConfirmationEmail('');
     setConfirmationCode('');
+    setConfirmationResendCountdown(0);
     setConfirmationError('');
+    setConfirmationMessage('');
+    setConfirmationDeliveryFailed(false);
     setConfirmationResending(false);
     setConfirmationSubmitting(false);
     setPasswordRecoveryMode(recoveryMode);
@@ -1636,10 +1751,7 @@ function App() {
     const fullName = String(form.get('name') || '').trim();
     const phone = normalizeDrcPhone(form.get('phone'));
     const shopName = String(form.get('shopName') || '').trim();
-    const shopPhone = normalizeDrcPhone(form.get('shopPhone'));
-    const shopAddress = String(form.get('shopAddress') || '').trim();
     const shopCategory = String(form.get('shopCategory') || '').trim();
-    const shopDescription = String(form.get('shopDescription') || '').trim();
 
     if (registering && (!fullName || !phone || password.length < 8)) {
       setNotice(!fullName
@@ -1651,17 +1763,11 @@ function App() {
     }
 
     if (registering && accountType === 'vendeur') {
-      const validCategory = CATEGORIES.some(category => category.id === shopCategory);
-      if (!shopName || !shopPhone || !shopAddress || !validCategory || !shopDescription) {
+      const validCategory = MENU_CATEGORIES.some(category => category.shopCategoryId === shopCategory);
+      if (!shopName || !validCategory) {
         setNotice(!shopName
           ? 'Saisissez le nom de votre boutique.'
-          : !shopPhone
-            ? 'Entrez un numéro valide pour la boutique, par exemple +243 812 345 678.'
-            : !validCategory
-              ? 'Choisissez une catégorie pour votre boutique.'
-              : !shopAddress
-                ? 'Saisissez l’adresse de votre boutique à Goma.'
-                : 'Présentez votre boutique avant de continuer.');
+          : 'Choisissez la catégorie principale de votre boutique.');
         return;
       }
     }
@@ -1672,11 +1778,11 @@ function App() {
       phone,
       home_address: String(form.get('homeAddress') || '').trim(),
       shop_name: shopName,
-      shop_phone: shopPhone,
+      shop_phone: phone,
       shop_location: String(form.get('shopLocation') || '').trim(),
-      shop_address: shopAddress,
+      shop_address: '',
       shop_category: shopCategory,
-      shop_description: shopDescription,
+      shop_description: '',
       shop_services: String(form.get('shopServices') || '').trim(),
       shop_business_id: String(form.get('shopBusinessId') || '').trim()
     };
@@ -1701,7 +1807,8 @@ function App() {
       console.error('Échec de l’authentification Supabase.', result.error);
       const authError = `${result.error.code || ''} ${result.error.message || ''}`.toLowerCase();
       const databaseSignupFailure = /database error (saving|creating) new user|trigger.*(profile|shop)|coordonnées et la présentation de la boutique/.test(authError);
-      const emailDeliveryFailure = registering && !databaseSignupFailure && isEmailDeliveryError(result.error);
+      const emailDeliveryFailure = registering && !databaseSignupFailure
+        && (isEmailDeliveryError(result.error) || /email_address_not_authorized/.test(authError));
       const message = /already registered|already exists|user_already_exists/.test(authError)
         ? 'Cette adresse e-mail est déjà utilisée. Connectez-vous ou choisissez une autre adresse.'
         : /invalid login credentials|invalid_credentials/.test(authError)
@@ -1721,10 +1828,14 @@ function App() {
                       : emailDeliveryFailure
                         ? 'L’envoi du code de vérification a été refusé. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine; vous pourrez ensuite renvoyer le code.'
                         : 'Impossible de créer le compte ou de se connecter. Vérifiez les informations et réessayez.';
-      if (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError) || emailDeliveryFailure) {
+      const emailRateLimited = /over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || result.error.status === 429;
+      if (registering && (/email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError) || emailDeliveryFailure || emailRateLimited)) {
         setConfirmationEmail(email);
         setConfirmationCode('');
-        setConfirmationError('');
+        setConfirmationResendCountdown(emailRateLimited ? 30 : 0);
+        setConfirmationError(emailDeliveryFailure || emailRateLimited ? message : '');
+        setConfirmationMessage('');
+        setConfirmationDeliveryFailed(emailDeliveryFailure);
       }
       setNotice(message);
       return;
@@ -1734,7 +1845,10 @@ function App() {
       setAccountSubmitting(false);
       setConfirmationEmail('');
       setConfirmationCode('');
+      setConfirmationResendCountdown(0);
       setConfirmationError('');
+      setConfirmationMessage('');
+      setConfirmationDeliveryFailed(false);
       setNotice('Aucun nouveau compte n’a été créé avec cette adresse. Si vous avez déjà commencé l’inscription, vérifiez vos e-mails; sinon, connectez-vous.');
       return;
     }
@@ -1743,14 +1857,20 @@ function App() {
       setAccountSubmitting(false);
       setConfirmationEmail(email);
       setConfirmationCode('');
+      setConfirmationResendCountdown(30);
       setConfirmationError('');
+      setConfirmationMessage('Code envoyé. Vérifiez votre boîte de réception et vos courriers indésirables.');
+      setConfirmationDeliveryFailed(false);
       setNotice('Compte créé. Saisissez le code à 6 chiffres envoyé par e-mail pour vérifier votre adresse.');
       return;
     }
 
     setConfirmationEmail('');
     setConfirmationCode('');
+    setConfirmationResendCountdown(0);
     setConfirmationError('');
+    setConfirmationMessage('');
+    setConfirmationDeliveryFailed(false);
     if (result.data.user) {
       try {
         const nextProfile = await fetchUserProfile(result.data.user);
@@ -1782,7 +1902,10 @@ function App() {
       if (error) throw error;
       if (requestEpoch !== authRequestEpoch.current) return;
       setConfirmationCode('');
+      setConfirmationResendCountdown(30);
       setConfirmationError('');
+      setConfirmationMessage('Un nouveau code vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
+      setConfirmationDeliveryFailed(false);
       setNotice('Un nouveau code à 6 chiffres vient d’être envoyé. Vérifiez aussi vos courriers indésirables.');
     } catch (error) {
       if (requestEpoch !== authRequestEpoch.current) return;
@@ -1796,6 +1919,11 @@ function App() {
             ? 'Le fournisseur a refusé l’envoi. Avec Resend, vérifiez un domaine et utilisez une adresse expéditrice de ce domaine.'
           : 'Le nouveau code n’a pas pu être envoyé. Vérifiez votre connexion puis réessayez.';
       setConfirmationError(message);
+      setConfirmationDeliveryFailed(isEmailDeliveryError(error) || /email_address_not_authorized/.test(authError));
+      if (/over_email_send_rate_limit|email rate limit|too many requests/.test(authError) || error.status === 429) {
+        setConfirmationResendCountdown(30);
+      }
+      setConfirmationMessage('');
       setNotice(message);
     } finally {
       if (requestEpoch === authRequestEpoch.current) setConfirmationResending(false);
@@ -1829,7 +1957,10 @@ function App() {
       setSessionLoading(true);
       setConfirmationEmail('');
       setConfirmationCode('');
+      setConfirmationResendCountdown(0);
       setConfirmationError('');
+      setConfirmationMessage('');
+      setConfirmationDeliveryFailed(false);
       setNotice('Adresse e-mail vérifiée. Chargement de votre compte…');
     } catch (error) {
       if (requestEpoch !== authRequestEpoch.current) return;
@@ -2162,7 +2293,8 @@ function App() {
     const sameDay = product.delivery?.sameDay;
     const verified = product.certified || shop?.certified || (product.shopId === 'mine' && certification === 'certified');
     const unavailable = product.stock != null ? Number(product.stock) <= 0 : Boolean(supabase);
-    const stockLabel = product.stock == null ? (supabase ? 'Disponibilité à confirmer' : '') : unavailable ? 'Épuisé' : Number(product.stock) < 5 ? `${product.stock} en stock` : 'En stock';
+    const stockLabel = product.stock == null ? (supabase ? 'À confirmer' : '') : unavailable ? 'Épuisé' : Number(product.stock) < 5 ? `${product.stock} en stock` : 'En stock';
+    const promotionIsActive = Number(product.originalPrice) > Number(product.price) && (!product.promotionEndsAt || new Date(product.promotionEndsAt) > new Date());
     return (
       <article className={`product-card${compact ? ' product-card-compact' : ''}`}>
         <button className="product-photo" type="button" onClick={() => openProduct(product)} aria-label={`Voir ${product.name}`}>
@@ -2175,10 +2307,14 @@ function App() {
           <FontAwesomeIcon icon={faBookmark} />
         </button>
         <div className="product-content">
-          <p className="product-shop"><button type="button" onClick={() => openStore(product.shopId)}>{product.shopName || shop?.name || 'Boutique locale'}</button> {verified && <span className="verified-badge" title="Boutique certifiée"><FontAwesomeIcon icon={faCircleCheck} /> Certifiée</span>}</p>
+          <p className="product-shop"><button type="button" onClick={() => openStore(product.shopId)}>{product.shopName || shop?.name || 'Boutique locale'}</button><span className="product-location">· {product.shopLocation || 'Goma'}</span>{verified && <span className="verified-badge" title="Boutique certifiée"><FontAwesomeIcon icon={faCircleCheck} /> Certifiée</span>}</p>
           <button className="product-name" type="button" onClick={() => openProduct(product)}>{product.name}</button>
           <div className="product-card-bottom">
-            <strong className="product-price">{priceLabel(product.price)}{Number(product.originalPrice) > Number(product.price) && (!product.promotionEndsAt || new Date(product.promotionEndsAt) > new Date()) && <><del className="product-original-price">{priceLabel(product.originalPrice)}</del><small className="product-promo-badge">Promo</small></>}</strong>
+            <strong className="product-price">
+              <span className="product-price-primary">{money(product.price)}</span>
+              <span className="product-price-usd">≈ {moneyUSD(product.price)}</span>
+              {promotionIsActive && <span className="product-price-promo"><del className="product-original-price">{money(product.originalPrice)}</del><small className="product-promo-badge">Promo</small></span>}
+            </strong>
             <button className="add-button" type="button" aria-label={unavailable ? `${product.name} n’est pas disponible à la commande` : `Ajouter ${product.name} au panier`} disabled={unavailable} onClick={() => addToCart(product)}>
               <FontAwesomeIcon icon={unavailable ? faClock : faPlus} />
             </button>
@@ -2256,30 +2392,39 @@ function App() {
   }
 
   function CategoryDrawer() {
+    const drawerProfileName = profile?.name || 'Mon compte / Connexion';
+    const drawerProfileImage = profile?.profilePhoto || profile?.shopLogo;
+    const drawerProfileInitials = drawerProfileName.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr');
     return (
       <>
         <button className={`drawer-backdrop${menuOpen ? ' is-open' : ''}`} type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
         <aside className={`category-drawer${menuOpen ? ' is-open' : ''}`} aria-label="Catégories principales" aria-hidden={!menuOpen}>
-          <div className="drawer-heading"><div><p className="eyebrow">Catalogue</p><h2>Toutes les catégories</h2></div><button className="icon-button" type="button" aria-label="Fermer" onClick={() => setMenuOpen(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
-          <button className="drawer-all" type="button" onClick={() => navigate('#/')}>Découvrir tout le marché<FontAwesomeIcon icon={faArrowRight} /></button>
+          <div className="drawer-heading">
+            <div className="brand logo-brand drawer-brand"><img className="brand-logo" src={logo} alt="SokoTN" /></div>
+            <button className="icon-button" type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)}><FontAwesomeIcon icon={faXmark} /></button>
+          </div>
+          <div className="drawer-filter-heading"><h2>Catégories de produits</h2></div>
           <div className="drawer-list">
             {MENU_CATEGORIES.map(category => (
               <div className={`drawer-category${expandedCategory === category.id ? ' expanded' : ''}`} key={category.id}>
                 <button className="drawer-category-button" type="button" aria-expanded={expandedCategory === category.id} onClick={() => setExpandedCategory(expandedCategory === category.id ? '' : category.id)}>
-                  <span className="drawer-category-name"><span className="drawer-category-icon"><FontAwesomeIcon icon={category.id === 'automobile' ? faCarSide : category.id === 'clothes' ? faShirt : category.id === 'health' ? faCircleCheck : category.id === 'construction' ? faWandMagicSparkles : faShoppingBag} /></span>{category.label}</span><span className="category-count">{products.filter(product => category.products.includes(product.cat)).length}</span><FontAwesomeIcon icon={faChevronDown} />
+                  <span className="drawer-category-name"><span className="drawer-category-icon"><FontAwesomeIcon icon={category.id === 'automobile' ? faCarSide : category.id === 'clothes' ? faShirt : category.id === 'health' ? faCircleCheck : category.id === 'construction' ? faWandMagicSparkles : faShoppingBag} /></span>{category.label}</span>{products.filter(product => category.products.includes(product.cat)).length > 0 && <span className="category-count">{products.filter(product => category.products.includes(product.cat)).length}</span>}<FontAwesomeIcon icon={faChevronDown} />
                 </button>
-                {expandedCategory === category.id && <div className="drawer-subcategories">{category.subcategories.map(child => <button key={child} type="button" onClick={() => openCategory(category, child)}><span>{child}</span><span className="subcategory-count">{subcategoryCount(category, child)}</span><FontAwesomeIcon icon={faChevronRight} /></button>)}</div>}
+                {expandedCategory === category.id && <div className="drawer-subcategories">{category.subcategories.map(child => <button key={child} type="button" onClick={() => openCategory(category, child)}><span>{child}</span>{subcategoryCount(category, child) > 0 && <span className="subcategory-count">{subcategoryCount(category, child)}</span>}<FontAwesomeIcon icon={faChevronRight} /></button>)}</div>}
               </div>
             ))}
           </div>
-          <div className="drawer-help"><FontAwesomeIcon icon={faStore} /><div><strong>Vous vendez ?</strong><span>Créez un compte vendeur</span></div><button type="button" onClick={() => navigate('#/compte')} aria-label="Créer un compte vendeur"><FontAwesomeIcon icon={faArrowRight} /></button></div>
+          <button className="drawer-profile-action" type="button" aria-label={profile ? `Ouvrir le profil de ${drawerProfileName}` : 'Ouvrir la page de connexion'} onClick={() => navigate('#/compte')}>
+            <span className="drawer-profile-avatar">{drawerProfileImage ? <img src={drawerProfileImage} alt="" /> : profile ? drawerProfileInitials : <FontAwesomeIcon icon={faUser} />}</span>
+            <span className="drawer-profile-copy"><strong>{drawerProfileName}</strong><small>{profile?.type === 'vendeur' ? profile.shopName || 'Espace vendeur' : profile ? 'Voir mon profil' : 'Accéder à votre compte'}</small></span>
+            <FontAwesomeIcon className="drawer-profile-arrow" icon={faArrowRight} />
+          </button>
         </aside>
       </>
     );
   }
 
   function HomePage() {
-    const cheapProducts = [...products].sort((a, b) => a.price - b.price).slice(0, 4);
     const slides = products.length ? [
       { kicker: 'Offres des boutiques locales', title: 'Découvrez les produits publiés à Goma', product: featuredProducts[0], image: featuredProducts[0]?.image || categoryImages.phones, action: 'Voir le produit' },
       { kicker: 'Délais affichés', title: 'Choisissez selon vos besoins et votre disponibilité', product: products.find(item => item.delivery?.sameDay) || featuredProducts[1], image: categoryImages.delivery, action: 'Découvrir' },
@@ -2294,24 +2439,23 @@ function App() {
       <>
         <div className="page-container home-content home-feed">
           {catalogStatus === 'unconfigured' && <p className="catalog-demo-banner" role="status">Les offres du marché ne sont pas disponibles pour le moment.</p>}
-          <section className="stories-section"><div className="section-heading"><div><p className="eyebrow">À voir maintenant</p><h2>Stories des boutiques</h2></div><span className="story-hint">Nouveautés à Goma</span></div>{storyList.length ? <div className="stories-row"><button className="story-card add-story" type="button" onClick={() => { resetAuthForm({ mode: 'register', type: 'vendeur' }); navigate('#/compte'); }}><span className="story-preview add-preview"><span className="story-add-icon"><FontAwesomeIcon icon={faPlus} /></span><strong>Votre boutique</strong><small>Publier une story</small></span></button>{storyList.map(item => <button className="story-card" type="button" key={item.id} onClick={() => openStoriesFor(item)}><span className="story-preview"><img className="story-preview-image" src={imageSource(item.image, 320)} alt="" />{item.profilePhoto ? <img className="story-preview-avatar" src={imageSource(item.profilePhoto, 100)} alt="" /> : <span className="story-preview-avatar story-avatar-placeholder"><FontAwesomeIcon icon={faStore} /></span>}<strong>{item.shopName}</strong><small>{item.text}</small></span></button>)}</div> : storiesLoading ? <div className="stories-row story-skeleton-row" role="status" aria-label="Chargement des stories"><span className="visually-hidden">Chargement des stories…</span>{Array.from({ length: 5 }, (_, index) => <div className="story-skeleton" aria-hidden="true" key={index}><i /><b /><span /></div>)}</div> : <div className="stories-empty"><p>Aucune story de boutique pour le moment.</p><button className="text-link" type="button" onClick={() => { resetAuthForm({ mode: 'register', type: 'vendeur' }); navigate('#/compte'); }}>Présenter ma boutique<FontAwesomeIcon icon={faArrowRight} /></button></div>}</section>
-
-          <SearchBox variant="home" />
+          <section className="stories-section" aria-label="Stories des boutiques"><div className="stories-heading"><h2>Stories des boutiques</h2><span>Nouveautés à Goma</span></div>{storyList.length ? <div className="stories-row" role="list">{storyGroups.map(group => {
+            const item = group[0];
+            const unseenCount = group.filter(story => !seenStoryIds.includes(story.id)).length;
+            return <button className={`story-card${unseenCount ? ' has-unseen' : ''}`} type="button" role="listitem" key={item.shopId} onClick={() => openStoriesFor(item)} aria-label={`${item.shopName}, ${unseenCount} story${unseenCount === 1 ? '' : 's'} non lue${unseenCount === 1 ? '' : 's'}`}>
+              <span className="story-preview"><img className="story-preview-image" src={imageSource(item.image, 320)} alt="" loading="lazy" /><span className="story-preview-avatar-wrap">{item.profilePhoto ? <img className="story-preview-avatar" src={imageSource(item.profilePhoto, 100)} alt="" /> : <span className="story-preview-avatar story-avatar-placeholder"><FontAwesomeIcon icon={faStore} /></span>}</span>{unseenCount > 0 && <span className="story-unseen-count">{unseenCount}</span>}<strong>{item.shopName}</strong><small>{item.text}</small></span>
+            </button>;
+          })}</div> : storiesLoading ? <div className="stories-row story-skeleton-row" role="status" aria-label="Chargement des stories"><span className="visually-hidden">Chargement des stories…</span>{Array.from({ length: 5 }, (_, index) => <div className="story-skeleton" aria-hidden="true" key={index}><i /><b /><span /></div>)}</div> : <div className="stories-empty" role="status"><FontAwesomeIcon icon={faStore} aria-hidden="true" /><p>Aucune story de boutique en cours — les stories publiées par les vendeurs s’afficheront ici.</p></div>}</section>
 
           <section className="compact-slider" aria-label="Offres et nouveautés"><img key={slideIndex} src={productImageSource(slide.image, 1200)} alt="" /><div className="compact-slider-shade" /><div className="compact-slide-copy"><span>{slide.kicker}</span><h1>{slide.title}</h1><button type="button" onClick={() => slide.product ? openProduct(slide.product) : (resetAuthForm({ mode: 'register', type: 'vendeur' }), navigate('#/compte'))}>{slide.action}<FontAwesomeIcon icon={faArrowRight} /></button></div><div className="slider-controls"><button aria-label="Slide précédent" type="button" onClick={() => setSlideIndex(index => (index + 2) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button><div>{slides.map((item, index) => <button aria-label={`Aller au slide ${index + 1}`} className={index === slideIndex ? 'active' : ''} type="button" key={item.title} onClick={() => setSlideIndex(index)} />)}</div><button aria-label="Slide suivant" type="button" onClick={() => setSlideIndex(index => (index + 1) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button></div></section>
+
+          <section className="category-section"><SectionHeading eyebrow="À vous de choisir" title="Parcourez les catégories" /><div className="category-pills"><button className={route.page === 'accueil' ? 'selected' : ''} type="button" onClick={() => navigate('#/')}>Tout</button>{[...MENU_CATEGORIES].sort((a, b) => { const priority = ['electronics', 'clothes', 'food']; return (priority.indexOf(a.id) < 0 ? priority.length : priority.indexOf(a.id)) - (priority.indexOf(b.id) < 0 ? priority.length : priority.indexOf(b.id)); }).map(category => <button type="button" key={category.id} onClick={() => openCategory(category)}>{category.label}<FontAwesomeIcon icon={faArrowRight} /></button>)}</div></section>
 
           <section className="product-section">
             <SectionHeading eyebrow="Offres publiées" title="Produits à découvrir" action="Voir le catalogue" onAction={() => navigate('#/catalogue')} />
             {products.length > 0 && <p className="section-note">Produits et délais communiqués par les boutiques inscrites.</p>}
             <ProductGrid items={featuredProducts} />
           </section>
-
-          <section className="category-section"><SectionHeading eyebrow="À vous de choisir" title="Parcourez les catégories" /><div className="category-pills">{MENU_CATEGORIES.map(category => <button type="button" key={category.id} onClick={() => openCategory(category)}>{category.label}<FontAwesomeIcon icon={faArrowRight} /></button>)}</div></section>
-
-          {products.length > 0 && <section className="product-section affordable-section">
-            <SectionHeading eyebrow="Bonnes affaires" title="Les produits les moins chers" action="Trier par prix" onAction={() => { setSort('cheap'); navigate('#/catalogue'); }} />
-            <ProductGrid items={cheapProducts} />
-          </section>}
 
           <section className="seller-banner seller-banner-compact"><div><p className="eyebrow">Vous avez une boutique ?</p><h2>Rejoignez le marché local.</h2><button className="button button-white" type="button" onClick={() => { resetAuthForm({ mode: 'register', type: 'vendeur' }); navigate('#/compte'); }}>Ouvrir mon espace vendeur<FontAwesomeIcon icon={faArrowRight} /></button></div></section>
         </div>
@@ -2336,12 +2480,31 @@ function App() {
     const hasMapLocation = shop.latitude !== null && shop.latitude !== '' && shop.longitude !== null && shop.longitude !== '' && Number.isFinite(Number(shop.latitude)) && Number.isFinite(Number(shop.longitude));
     const services = (shop.services || '').split(/[,\n]/).map(service => service.trim()).filter(Boolean);
     const phone = (shop.phone || '').replace(/\D/g, '');
+    const deliveryZones = Array.isArray(shop.deliveryZones) ? shop.deliveryZones.filter(Boolean) : [];
+    const categoryName = CATEGORIES.find(category => category.id === shop.category)?.label || shop.category;
+    const paymentMethods = [shop.acceptsCash && 'Cash à la livraison', shop.acceptsMobileMoney && 'Mobile Money', shop.acceptsCredit && 'Crédit'].filter(Boolean);
+    const scrollToStoreSection = sectionId => {
+      document.getElementById(sectionId)?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start'
+      });
+    };
     return <div className="storefront-page">
-      <section className="storefront-hero" style={{ backgroundImage: `linear-gradient(90deg, #171717e8 0%, #171717a8 62%, #17171732 100%), url("${imageSource(heroImage, 1500)}")` }}>
-        <div className="page-container storefront-hero-content"><div className="storefront-avatar">{shop.logoUrl ? <img src={shop.logoUrl} alt={`Logo de ${shop.name}`} /> : <FontAwesomeIcon icon={faStore} />}</div><div><p className="eyebrow">Boutique à Goma</p><h1>{shop.name}</h1><p>{shop.description || `Découvrez les produits et services de ${shop.name}.`}</p><span className="store-address"><FontAwesomeIcon icon={faLocationDot} /> {shop.address || shop.location || 'Goma'}</span>{shop.certified && <span className="verified-badge"><FontAwesomeIcon icon={faCircleCheck} /> Boutique certifiée</span>}</div><div className="storefront-actions">{profile?.type === 'client' && <button className="button button-outline" type="button" onClick={() => toggleShopFollow(shop)}>{followedShops.some(item => item.shop_id === shop.id) ? 'Ne plus suivre' : 'Suivre la boutique'}</button>}<button className="button button-white" type="button" onClick={() => openConversation(shop.id)}><FontAwesomeIcon icon={faCommentDots} /> Discuter avec la boutique</button>{phone && <a className="button button-outline" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><FontAwesomeIcon icon={faPhone} /> Contacter</a>}</div></div>
+      <section className="storefront-hero" style={{ backgroundImage: `linear-gradient(90deg, #0f172af0 0%, #0f172abf 58%, #0f172a4a 100%), url("${imageSource(heroImage, 1500)}")` }}>
+        <div className="page-container storefront-hero-content">
+          <div className="storefront-avatar">{shop.logoUrl ? <img src={shop.logoUrl} alt={`Logo de ${shop.name}`} /> : <FontAwesomeIcon icon={faStore} />}</div>
+          <div className="storefront-identity"><p className="eyebrow">Vitrine vendeur · {shop.location || 'Goma'}</p><h1>{shop.name}</h1><p>{shop.description || `Découvrez les produits et services de ${shop.name}.`}</p><span className="store-address"><FontAwesomeIcon icon={faLocationDot} /> {shop.address || shop.location || 'Goma'}</span>{shop.certified && <span className="verified-badge"><FontAwesomeIcon icon={faCircleCheck} /> Boutique certifiée</span>}</div>
+          <div className="storefront-actions">{profile?.type === 'client' && <button className="button button-outline" type="button" onClick={() => toggleShopFollow(shop)}>{followedShops.some(item => item.shop_id === shop.id) ? 'Ne plus suivre' : 'Suivre la boutique'}</button>}<button className="button button-white" type="button" onClick={() => openConversation(shop.id)}><FontAwesomeIcon icon={faCommentDots} /> Retour à la discussion</button>{phone && <a className="button button-outline" href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><FontAwesomeIcon icon={faPhone} /> Contacter</a>}</div>
+        </div>
       </section>
-      <div className="page-container storefront-body"><div className="store-details-grid"><section className="store-details-card"><h2>À propos de la boutique</h2><p>{shop.description || 'Présentation non renseignée.'}</p><p><strong>Adresse :</strong> {shop.address || shop.location || 'Goma'}</p><p><strong>Contact :</strong> {shop.phone || 'Consulter la messagerie'}</p><p><strong>Paiement :</strong> {[shop.acceptsCash && 'Cash à la livraison', shop.acceptsMobileMoney && 'Mobile Money', shop.acceptsCredit && 'Crédit'].filter(Boolean).join(' · ') || 'Contacter la boutique'}</p></section><section className="store-details-card"><h2>Services et livraison</h2>{services.length ? <ul>{services.map((service, index) => <li key={`${service}-${index}`}>{service}</li>)}</ul> : <p>{shopProducts.length ? `Vente de ${[...new Set(shopProducts.map(product => product.cat))].map(cat => CATEGORIES.find(category => category.id === cat)?.short || cat).join(', ')}.` : 'Services non renseignés.'}</p>}<p>{shop.deliveryPolicy || 'Le délai et les frais sont précisés sur chaque produit.'}</p></section><section className="store-details-card"><h2>Confidentialité</h2><p>{shop.privacyPolicy || 'La boutique n’a pas encore publié sa politique de confidentialité.'}</p></section><section className="store-details-card store-map-card"><h2>Localisation</h2>{hasMapLocation ? <iframe title={`Carte de localisation de ${shop.name}`} src={openStreetMapEmbed(shop.latitude, shop.longitude)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" /> : <p>Cette boutique n’a pas encore renseigné sa position exacte sur la carte.</p>}</section></div>
-        <div className="section-heading"><div><p className="eyebrow">Catalogue de la boutique</p><h2>Produits disponibles <span className="title-count">{shopProducts.length}</span></h2></div></div><ProductGrid items={shopProducts} />
+      <div className="page-container storefront-body">
+        <nav className="storefront-section-nav" aria-label="Sections de la boutique">{[['store-products','Produits'],['store-about','À propos'],['store-rules','Règles'],['store-contact','Adresses & Contact']].map(([id,label]) => <button key={id} type="button" onClick={() => scrollToStoreSection(id)}>{label}</button>)}</nav>
+        <section className="storefront-products-section" id="store-products"><div className="section-heading"><div><p className="eyebrow">Catalogue de la boutique</p><h2>Produits <span className="title-count">{shopProducts.length}</span></h2></div></div><ProductGrid items={shopProducts} /></section>
+        <div className="store-details-grid">
+          <section className="store-details-card" id="store-about"><p className="eyebrow">La boutique</p><h2>À propos</h2><p>{shop.description || 'Présentation non renseignée par cette boutique.'}</p><dl className="storefront-facts">{categoryName && <div><dt>Activité</dt><dd>{categoryName}</dd></div>}<div><dt>Services</dt><dd>{services.length ? services.join(' · ') : 'Services non renseignés'}</dd></div><div><dt>Établie à</dt><dd>{shop.location || 'Goma'}</dd></div></dl><p className="storefront-guarantee"><FontAwesomeIcon icon={faCircleCheck} /> {shop.certified ? 'Cette boutique est certifiée sur Soko TN.' : 'Consultez les informations du vendeur avant de confirmer votre commande.'}</p></section>
+          <section className="store-details-card" id="store-rules"><p className="eyebrow">Avant de commander</p><h2>Règles de la boutique</h2><div className="storefront-rule"><strong>Commandes & paiement</strong><p>{paymentMethods.length ? `Moyens de paiement indiqués : ${paymentMethods.join(', ')}. Confirmez la commande et les conditions avec le vendeur.` : 'Les modalités de commande et de paiement sont à confirmer avec le vendeur.'}</p></div><div className="storefront-rule"><strong>Livraison</strong><p>{shop.deliveryPolicy || 'Les délais, frais et modalités sont à confirmer avec le vendeur.'}</p>{deliveryZones.length > 0 && <small>Zones indiquées : {deliveryZones.map(zone => typeof zone === 'string' ? zone : zone.name || zone.label).filter(Boolean).join(', ')}</small>}</div><div className="storefront-rule"><strong>Retours & échanges</strong><p>Les conditions de retour ou d’échange ne sont pas renseignées. Contactez la boutique avant l’achat.</p></div><div className="storefront-rule"><strong>Communication</strong><p>{shop.privacyPolicy || 'Échangez via la messagerie Soko TN et ne communiquez que les informations nécessaires à votre commande.'}</p></div></section>
+          <section className="store-details-card store-contact-card" id="store-contact"><p className="eyebrow">Nous trouver</p><h2>Adresses & Contact</h2><dl className="storefront-facts"><div><dt>Adresse</dt><dd>{shop.address || 'Adresse physique non renseignée'}</dd></div><div><dt>Quartier / ville</dt><dd>{shop.location || 'Goma'}</dd></div><div><dt>Téléphone</dt><dd>{shop.phone || 'Contacter via la messagerie Soko TN'}</dd></div><div><dt>Horaires</dt><dd>{shop.openingHours || 'Horaires non renseignés'}</dd></div></dl>{hasMapLocation ? <iframe title={`Carte de localisation de ${shop.name}`} src={openStreetMapEmbed(shop.latitude, shop.longitude)} loading="lazy" referrerPolicy="no-referrer-when-downgrade" /> : <p className="storefront-location-note">Repères d’accès et position précise non renseignés par cette boutique.</p>}</section>
+        </div>
       </div>
     </div>;
   }
@@ -2349,6 +2512,7 @@ function App() {
   function ListingPage() {
     const title = route.page === 'categorie' ? `${activeCategory?.label || 'Catégorie'}${subcategory && subcategory !== 'Tout voir' ? ` · ${subcategory}` : ''}` : route.page === 'recherche' ? `Résultats pour « ${query} »` : 'Tous les produits';
     const shopOptions = [...new Map(products.filter(product => product.shopId && product.shopName).map(product => [product.shopId, { id: product.shopId, name: product.shopName }])).values()];
+    const activeDetailFilterCount = [minimumPrice, maximumPrice, selectedShop, deliveryFilter, inStockOnly].filter(Boolean).length;
     const clearFilters = () => {
       setMinimumPrice('');
       setMaximumPrice('');
@@ -2360,15 +2524,22 @@ function App() {
     return <div className="page-container listing-page">
       <div className="breadcrumbs"><button type="button" onClick={() => navigate('#/')}>Accueil</button><FontAwesomeIcon icon={faChevronRight} /><span>{title}</span></div>
       {catalogStatus === 'unconfigured' && <p className="catalog-demo-banner" role="status">Les offres du marché ne sont pas disponibles pour le moment.</p>}
-      <div className="listing-heading"><div><p className="eyebrow">Le marché SokoTN</p><h1>{title}</h1><p>{catalogStatus === 'loading' ? 'Chargement du catalogue…' : `${listedProducts.length} produit${listedProducts.length > 1 ? 's' : ''} à découvrir`}</p></div><label className="sort-control">Trier par<select value={sort} onChange={event => setSort(event.target.value)}><option value="popular">Pertinence</option><option value="cheap">Prix croissant</option><option value="expensive">Prix décroissant</option></select></label></div>
+      <div className="listing-heading"><div><p className="eyebrow">Le marché SokoTN</p><h1>{title}</h1><p>{catalogStatus === 'loading' ? 'Chargement du catalogue…' : `${listedProducts.length} produit${listedProducts.length > 1 ? 's' : ''} à découvrir`}</p></div></div>
       {route.page === 'categorie' && activeCategory && <div className="subcategory-row">{activeCategory.subcategories.map(child => <button type="button" className={subcategory === child ? 'selected' : ''} key={child} onClick={() => setSubcategory(child)}>{child}</button>)}</div>}
-      <div className="listing-filters" aria-label="Filtres du catalogue">
-        <label>Prix minimum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans minimum" value={minimumPrice} onChange={event => setMinimumPrice(event.target.value)} /></label>
-        <label>Prix maximum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans maximum" value={maximumPrice} onChange={event => setMaximumPrice(event.target.value)} /></label>
-        <label>Boutique<select value={selectedShop} onChange={event => setSelectedShop(event.target.value)}><option value="">Toutes les boutiques</option>{shopOptions.map(shop => <option value={shop.id} key={shop.id}>{shop.name}</option>)}</select></label>
-        <label>Livraison<select value={deliveryFilter} onChange={event => setDeliveryFilter(event.target.value)}><option value="">Tous les délais</option><option value="same-day">Le jour même</option><option value="scheduled">Délai planifié</option></select></label>
-        <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> En stock</label>
-        <button className="filter-reset" type="button" onClick={clearFilters}>Effacer les filtres</button>
+      <div className={`listing-filters${catalogFiltersOpen ? ' expanded' : ''}`} aria-label="Filtres du catalogue">
+        <div className="listing-quick-filters">
+          <label className="quick-filter-control">Catégorie<select value={activeCategory?.id || ''} onChange={event => { const category = MENU_CATEGORIES.find(item => item.id === event.target.value); if (category) openCategory(category); else { setSubcategory(''); navigate('#/catalogue'); } }}><option value="">Toutes catégories</option>{MENU_CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label>
+          <label className="quick-filter-control">Trier<select value={sort} onChange={event => setSort(event.target.value)}><option value="popular">Pertinence</option><option value="newest">Plus récents</option><option value="cheap">Prix croissant</option><option value="expensive">Prix décroissant</option></select></label>
+          <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} /> En stock</label>
+          <button className="listing-filter-toggle" type="button" aria-expanded={catalogFiltersOpen} aria-controls="listing-advanced-filters" onClick={() => setCatalogFiltersOpen(open => !open)}><FontAwesomeIcon icon={catalogFiltersOpen ? faXmark : faChevronDown} /><span>Filtres</span>{activeDetailFilterCount > 0 && <b>{activeDetailFilterCount}</b>}</button>
+        </div>
+        {catalogFiltersOpen && <div className="listing-advanced-filters" id="listing-advanced-filters">
+          <label>Prix minimum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans minimum" value={minimumPrice} onChange={event => setMinimumPrice(event.target.value)} /></label>
+          <label>Prix maximum (FC)<input type="number" min="0" inputMode="numeric" placeholder="Sans maximum" value={maximumPrice} onChange={event => setMaximumPrice(event.target.value)} /></label>
+          <label>Boutique<select value={selectedShop} onChange={event => setSelectedShop(event.target.value)}><option value="">Toutes les boutiques</option>{shopOptions.map(shop => <option value={shop.id} key={shop.id}>{shop.name}</option>)}</select></label>
+          <label>Livraison<select value={deliveryFilter} onChange={event => setDeliveryFilter(event.target.value)}><option value="">Tous les délais</option><option value="same-day">Le jour même</option><option value="scheduled">Délai planifié</option></select></label>
+          <button className="filter-reset" type="button" onClick={clearFilters}>Effacer les filtres</button>
+        </div>}
       </div>
       <ProductGrid
         items={listedProducts}
@@ -2378,81 +2549,48 @@ function App() {
     </div>;
   }
 
+  function LocalShopsPage() {
+    return <div className="page-container content-page local-shops-page">
+      <p className="eyebrow">Près de chez vous</p>
+      <h1>Boutiques locales</h1>
+      <p className="page-intro">Découvrez les vendeurs actifs à Goma et leurs offres.</p>
+      {databaseShops.length ? <div className="local-shops-grid">{databaseShops.map(shop => <button className="local-shop-card" type="button" key={shop.id} onClick={() => openStore(shop.id)}>
+        {shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <span className="local-shop-avatar">{shop.name?.trim().charAt(0).toUpperCase() || <FontAwesomeIcon icon={faStore} />}</span>}
+        <span><strong>{shop.name}</strong><small>{shop.location || 'Goma'}</small></span><FontAwesomeIcon icon={faArrowRight} />
+      </button>)}</div> : <div className="empty-state"><FontAwesomeIcon icon={faStore} /><h3>Aucune boutique à afficher</h3><p>Les boutiques actives apparaîtront ici dès qu’elles seront disponibles.</p></div>}
+    </div>;
+  }
+
   function SavedPage() {
     const savedProducts = products.filter(product => saved.includes(product.id));
     return <div className="page-container content-page"><p className="eyebrow">Votre sélection</p><h1>Produits enregistrés</h1><p className="page-intro">Retrouvez ici les articles et boutiques que vous souhaitez garder de côté.</p><ProductGrid items={savedProducts} /><section className="followed-shops-section"><div className="section-heading"><div><p className="eyebrow">Vos abonnements</p><h2>Boutiques suivies</h2></div></div>{followedShops.length ? <div className="followed-shops-grid">{followedShops.map(({ shop_id, shops }) => shops && <button type="button" className="followed-shop-card" key={shop_id} onClick={() => openStore(shop_id)}>{shops.logo_url ? <img src={shops.logo_url} alt="" /> : <span><FontAwesomeIcon icon={faStore} /></span>}<strong>{shops.name}</strong><small>{shops.location || 'Goma'}</small><FontAwesomeIcon icon={faArrowRight} /></button>)}</div> : <p className="page-intro">Suivez une boutique pour retrouver rapidement ses nouveautés.</p>}</section></div>;
   }
 
-  async function saveMessageCategory(event) {
-    event.preventDefault();
-    const name = categoryNameDraft.trim();
-    const conversationIds = [...new Set([...categoryConversationDraft, ...selectedConversations])];
-    if (!name || !conversationIds.length) {
-      setNotice('Donnez un nom à la catégorie et cochez au moins une discussion.');
+  async function hideSelectedConversations() {
+    if (!selectedConversations.length) {
+      setNotice('Sélectionnez au moins une discussion.');
       return;
     }
     if (!supabase || !profile?.id) {
-      setNotice('Connectez-vous pour enregistrer vos catégories.');
+      setNotice('Connectez-vous pour retirer des discussions de votre liste.');
       return;
     }
     try {
-      let label = messageLabels.find(item => item.name.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'));
-      if (!label) {
-        const result = await supabase.from('conversation_labels').insert({ owner_id: profile.id, name }).select('id, name').single();
-        if (result.error) throw result.error;
-        label = result.data;
-        setMessageLabels(current => [...current, label]);
-      }
-      const rows = conversationIds.map(conversation_id => ({ label_id: label.id, conversation_id, owner_id: profile.id }));
-      const { error } = await supabase.from('conversation_label_members').upsert(rows, { onConflict: 'label_id,conversation_id' });
+      const rows = selectedConversations.map(conversation_id => ({ conversation_id, user_id: profile.id, hidden_at: new Date().toISOString() }));
+      const { error } = await supabase.from('conversation_user_states').upsert(rows, { onConflict: 'conversation_id,user_id' });
       if (error) throw error;
-      setConversationLabelMembers(current => {
-        const next = { ...current };
-        conversationIds.forEach(id => { next[id] = [...new Set([...(next[id] || []), label.id])]; });
-        return next;
-      });
-      setCategoryComposer(false);
-      setCategoryNameDraft('');
-      setCategoryConversationDraft([]);
+      setHiddenConversationIds(current => [...new Set([...current, ...selectedConversations])]);
+      if (databaseConversations.some(item => selectedConversations.includes(item.id) && (item.shop_id === route.id || item.id === route.id))) navigate('#/messages');
       setSelectedConversations([]);
-      setNotice(`Catégorie « ${label.name} » enregistrée.`);
+      setSelectionMode(false);
+      setBulkMenuOpen(false);
+      setBulkSubmenu('');
+      setSelectionDeleteConfirm(false);
+      setNotice('Discussions supprimées de votre liste.');
     } catch (error) {
-      console.error('Impossible d’enregistrer la catégorie de messagerie.', error);
-      setNotice(error.message || 'La catégorie n’a pas pu être enregistrée.');
-    }
-  }
-
-  async function addSelectedToLabel(labelId) {
-    if (!supabase || !profile?.id || !selectedConversations.length) return;
-    const rows = selectedConversations.map(conversation_id => ({ label_id: labelId, conversation_id, owner_id: profile.id }));
-    const { error } = await supabase.from('conversation_label_members').upsert(rows, { onConflict: 'label_id,conversation_id' });
-    if (error) {
-      setNotice(error.message || 'Impossible de classer ces discussions.');
-      return;
-    }
-    setConversationLabelMembers(current => {
-      const next = { ...current };
-      selectedConversations.forEach(id => { next[id] = [...new Set([...(next[id] || []), labelId])]; });
-      return next;
-    });
-    setSelectedConversations([]);
-    setBulkMenuOpen(false);
-    setNotice('Discussions ajoutées à la catégorie.');
-  }
-
-  async function hideSelectedConversations() {
-    if (!supabase || !profile?.id || !selectedConversations.length) return;
-    const rows = selectedConversations.map(conversation_id => ({ conversation_id, user_id: profile.id, hidden_at: new Date().toISOString() }));
-    const { error } = await supabase.from('conversation_user_states').upsert(rows, { onConflict: 'conversation_id,user_id' });
-    if (error) {
+      console.error('Impossible de retirer la sélection des discussions.', error);
       setNotice(error.message || 'Impossible de supprimer ces discussions de votre liste.');
-      return;
     }
-    setHiddenConversationIds(current => [...new Set([...current, ...selectedConversations])]);
-    if (databaseConversations.some(item => selectedConversations.includes(item.id) && (item.shop_id === route.id || item.id === route.id))) navigate('#/messages');
-    setSelectedConversations([]);
-    setBulkMenuOpen(false);
-    setNotice('Discussions supprimées de votre liste.');
   }
 
   function showStoryContext(story) {
@@ -2463,6 +2601,10 @@ function App() {
   }
 
   function MessagesPage() {
+    const filterOwnerId = profile?.id || 'guest';
+    const customMessageFilters = Array.isArray(customMessageFiltersByUser[filterOwnerId])
+      ? customMessageFiltersByUser[filterOwnerId]
+      : [];
     const conversations = databaseConversations
       .filter(conversation => !hiddenConversationIds.includes(conversation.id))
       .map(conversation => {
@@ -2474,57 +2616,266 @@ function App() {
           key,
           conversationId: conversation.id,
           shopId: conversation.shop_id,
+          avatarUrl: shop.logo_url || '',
           name: sellerView ? `Client · ${conversation.customer_id.slice(0, 6)}` : shop.name || 'Boutique',
           location: shop.location || 'Goma',
           last,
           unread: conversation.unreadCount || 0,
           labelIds: conversationLabelMembers[conversation.id] || [],
-          orderRelated: databaseOrders.some(order =>
-            order.buyer_id === (sellerView ? conversation.customer_id : profile?.id)
-            && (order.order_items || []).some(item => {
-              const joinedProduct = Array.isArray(item.products) ? item.products[0] : item.products;
-              const shopId = joinedProduct?.shop_id
-                || databaseProducts.find(product => product.id === item.product_id)?.shopId;
-              return shopId === conversation.shop_id;
-            })
-          ),
           conversation
         };
       })
       .sort((a, b) => new Date(b.conversation.lastActivityAt || b.conversation.created_at) - new Date(a.conversation.lastActivityAt || a.conversation.created_at));
     if (profile?.type !== 'vendeur' && route.id && databaseShops.some(shop => shop.id === route.id) && !conversations.some(row => row.shopId === route.id)) {
       const shop = databaseShops.find(item => item.id === route.id);
-      conversations.unshift({ key: shop.id, shopId: shop.id, conversationId: null, name: shop.name, location: shop.location || 'Goma', unread: 0, labelIds: [], last: null, conversation: { messages: [] } });
+      conversations.unshift({ key: shop.id, shopId: shop.id, avatarUrl: shop.logoUrl || '', conversationId: null, name: shop.name, location: shop.location || 'Goma', unread: 0, labelIds: [], last: null, conversation: { messages: [] } });
     }
-    const visibleRows = conversations.filter(row => `${row.name} ${row.location}`.toLocaleLowerCase('fr').includes(messageSearch.toLocaleLowerCase('fr')));
+    const filterDiscussionOptions = [
+      ...(profile?.type === 'vendeur' ? [] : databaseShops.map(shop => ({
+        id: `shop:${shop.id}`,
+        title: `Toutes les discussions · ${shop.name}`,
+        subtitle: shop.location || 'Goma'
+      }))),
+      ...conversations.filter(row => row.conversationId).map(row => ({
+        id: `conversation:${row.conversationId}`,
+        title: row.name,
+        subtitle: row.last?.text || `${row.location} · Discussion`
+      }))
+    ];
+    const visibleRows = conversations.filter(row => {
+      const searchableText = [
+        row.name,
+        row.location,
+        row.last?.text,
+        ...(row.conversation?.messages || []).map(message => message.text)
+      ].join(' ').toLocaleLowerCase('fr');
+      return searchableText.includes(messageSearch.toLocaleLowerCase('fr'));
+    });
     const activeRow = conversations.find(row => row.key === (route.id || activeConversation));
     const thread = activeRow?.conversation?.messages || [];
+    const isCurrentUserMessage = message => message.role === (profile?.type === 'vendeur' ? 'seller' : 'client');
     const filteredRows = visibleRows.filter(row => {
       if (messageFilter === 'unread') return row.unread > 0;
-      if (messageFilter === 'orders') return row.orderRelated;
-      if (messageFilter.startsWith('label:')) return row.labelIds.includes(messageFilter.slice(6));
+      if (messageFilter.startsWith('custom:')) {
+        const selectedFilter = customMessageFilters.find(item => item.id === messageFilter.slice(7));
+        return selectedFilter?.members?.some(member => member === `shop:${row.shopId}` || member === `conversation:${row.conversationId}`) || false;
+      }
       return true;
     });
-    const toggleSelected = id => setSelectedConversations(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
-    return <div className={`page-container content-page messages-page${activeRow ? ' has-active' : ''}`}>
-      <p className="eyebrow">Vos échanges</p><div className="messages-page-heading"><div><h1>Messagerie</h1><p className="page-intro">Vos discussions, des plus récentes aux plus anciennes.</p></div><button className="message-bulk-trigger" type="button" aria-label="Actions sur les discussions sélectionnées" title="Actions sur la sélection" onClick={() => setBulkMenuOpen(open => !open)}><FontAwesomeIcon icon={faEllipsisVertical} /></button></div>
+    const selectableConversationIds = [...new Set(filteredRows.map(row => row.conversationId).filter(Boolean))];
+    const allVisibleConversationsSelected = selectableConversationIds.length > 0
+      && selectableConversationIds.every(id => selectedConversations.includes(id));
+    const saveCustomMessageFilter = event => {
+      event.preventDefault();
+      const name = filterNameDraft.trim();
+      if (!name) {
+        setNotice('Saisissez un nom pour le filtre.');
+        return;
+      }
+      if (customMessageFilters.some(item => item.id !== filterEditingId && item.name.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'))) {
+        setNotice('Un filtre porte déjà ce nom.');
+        return;
+      }
+      const filterId = filterEditingId || crypto.randomUUID();
+      const savedFilter = { id: filterId, name, members: [...new Set(filterDiscussionDraft)] };
+      setCustomMessageFiltersByUser(current => ({
+        ...current,
+        [filterOwnerId]: filterEditingId
+          ? (Array.isArray(current[filterOwnerId]) ? current[filterOwnerId] : []).map(item => item.id === filterId ? savedFilter : item)
+          : [...(Array.isArray(current[filterOwnerId]) ? current[filterOwnerId] : []), savedFilter]
+      }));
+      if (!filterEditingId) setMessageFilter(`custom:${filterId}`);
+      setFilterComposerOpen(false);
+      setFilterEditingId('');
+      setFilterNameDraft('');
+      setFilterDiscussionDraft([]);
+      setNotice(`Filtre « ${name} » ${filterEditingId ? 'mis à jour' : 'enregistré'}.`);
+    };
+    const openCustomFilterEditor = (filter = null, members = []) => {
+      setFilterEditingId(filter?.id || '');
+      setFilterNameDraft(filter?.name || '');
+      setFilterDiscussionDraft(filter?.members || members);
+      setFilterComposerOpen(true);
+      setBulkMenuOpen(false);
+      setBulkSubmenu('');
+    };
+    const deleteCustomMessageFilter = filterId => {
+      setCustomMessageFiltersByUser(current => ({
+        ...current,
+        [filterOwnerId]: (Array.isArray(current[filterOwnerId]) ? current[filterOwnerId] : []).filter(item => item.id !== filterId)
+      }));
+      if (messageFilter === `custom:${filterId}`) setMessageFilter('all');
+      if (filterEditingId === filterId) {
+        setFilterComposerOpen(false);
+        setFilterEditingId('');
+      }
+    };
+    const toggleFilterDiscussion = id => setFilterDiscussionDraft(current => current.includes(id)
+      ? current.filter(item => item !== id)
+      : [...current, id]);
+    const addSelectionToCustomFilter = filterId => {
+      const discussionMembers = selectedConversations.map(id => `conversation:${id}`);
+      setCustomMessageFiltersByUser(current => ({
+        ...current,
+        [filterOwnerId]: (Array.isArray(current[filterOwnerId]) ? current[filterOwnerId] : []).map(filter => filter.id === filterId
+          ? { ...filter, members: [...new Set([...(filter.members || []), ...discussionMembers])] }
+          : filter)
+      }));
+      setNotice('Discussions ajoutées au filtre.');
+      setSelectedConversations([]);
+      setSelectionMode(false);
+      setBulkMenuOpen(false);
+      setBulkSubmenu('');
+    };
+    const clearSelection = () => {
+      setSelectedConversations([]);
+      setSelectionMode(false);
+      setBulkMenuOpen(false);
+      setBulkSubmenu('');
+    };
+    const closeFilterComposer = () => {
+      setFilterComposerOpen(false);
+      setFilterEditingId('');
+      setFilterNameDraft('');
+      setFilterDiscussionDraft([]);
+    };
+    const toggleSelected = id => {
+      setSelectionMode(true);
+      setSelectedConversations(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+    };
+    const cancelLongPress = () => {
+      if (longPressTimer.current) window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    };
+    const startLongPress = (event, row) => {
+      if (!row.conversationId || event.button !== 0) return;
+      cancelLongPress();
+      longPressTriggered.current = false;
+      longPressTimer.current = window.setTimeout(() => {
+        longPressTriggered.current = true;
+        setSelectionMode(true);
+        setSelectedConversations(current => current.includes(row.conversationId) ? current : [...current, row.conversationId]);
+      }, 480);
+    };
+    const selectFromContextMenu = (event, row) => {
+      if (!row.conversationId) return;
+      event.preventDefault();
+      cancelLongPress();
+      longPressTriggered.current = true;
+      setSelectionMode(true);
+      setSelectedConversations(current => current.includes(row.conversationId) ? current : [...current, row.conversationId]);
+    };
+    const handleConversationClick = (event, row) => {
+      if (longPressTriggered.current) {
+        event.preventDefault();
+        longPressTriggered.current = false;
+        return;
+      }
+      if (selectionMode && row.conversationId) {
+        toggleSelected(row.conversationId);
+        return;
+      }
+      openConversation(row.key);
+    };
+    const toggleSelectAll = () => {
+      if (allVisibleConversationsSelected) {
+        setSelectedConversations([]);
+        return;
+      }
+      setSelectedConversations(selectableConversationIds);
+    };
+    const markConversationsAsRead = async (conversationIds, exitSelection = false) => {
+      const ids = [...new Set(conversationIds)];
+      if (!ids.length) {
+        setNotice('Aucune discussion non lue.');
+        return;
+      }
+      if (!supabase || !profile?.id) {
+        setNotice('Connectez-vous pour marquer les discussions comme lues.');
+        return;
+      }
+      const readAt = new Date().toISOString();
+      const incomingRole = profile.type === 'vendeur' ? 'client' : 'seller';
+      try {
+        const results = await Promise.all(ids.map(conversationId =>
+          supabase.from('messages').update({ read_at: readAt })
+            .eq('conversation_id', conversationId)
+            .neq('sender_id', profile.id)
+            .is('read_at', null)
+        ));
+        const failedResult = results.find(result => result.error);
+        if (failedResult?.error) throw failedResult.error;
+        setDatabaseConversations(current => current.map(conversation => ids.includes(conversation.id)
+          ? { ...conversation, unreadCount: 0, messages: (conversation.messages || []).map(message => message.role === incomingRole ? { ...message, readAt } : message) }
+          : conversation));
+        setNotice(ids.length === 1 ? 'Discussion marquée comme lue.' : 'Discussions marquées comme lues.');
+        if (exitSelection) clearSelection();
+      } catch (error) {
+        console.error('Impossible de marquer les discussions comme lues.', error);
+        setNotice(error.message || 'Impossible de marquer ces discussions comme lues.');
+      }
+    };
+    const markSelectedAsRead = () => markConversationsAsRead(selectedConversations, true);
+    const markAllAsRead = () => markConversationsAsRead(
+      conversations.filter(conversation => conversation.unread > 0).map(conversation => conversation.conversationId)
+    );
+    return <div className={`page-container content-page messages-page${activeRow ? ' has-active' : ''}${selectionMode ? ' selection-mode' : ''}`}>
+      <p className="eyebrow">Vos échanges</p><div className="messages-page-heading">
+        <div className="messages-heading-copy"><h1>Messagerie</h1>{selectionMode ? <div className="messages-selection-summary"><span><strong>{selectedConversations.length}</strong> discussion(s) sélectionnée(s)</span><button type="button" onClick={clearSelection}>Quitter la sélection</button></div> : <p className="page-intro">Vos discussions, des plus récentes aux plus anciennes.</p>}</div>
+        <div className="message-actions-anchor" ref={messageBulkAnchorRef}>
+          <button className="message-bulk-trigger" type="button" aria-label="Ouvrir les actions de la messagerie" aria-haspopup="menu" aria-expanded={bulkMenuOpen} title="Actions de la messagerie" onClick={() => { setBulkSubmenu(''); setBulkMenuOpen(open => !open); }}><FontAwesomeIcon icon={faEllipsisVertical} /></button>
+          {bulkMenuOpen && <div className={`message-bulk-menu${selectionMode ? ' is-selection-menu' : ''}`} role="menu" aria-label={selectionMode ? 'Actions sur les discussions sélectionnées' : 'Actions de la messagerie'}>
+            {selectionMode ? <>
+              <p>{selectedConversations.length} discussion(s) sélectionnée(s)</p>
+              <button type="button" disabled={!selectableConversationIds.length} onClick={toggleSelectAll}>{allVisibleConversationsSelected ? 'Tout désélectionner' : 'Tout sélectionner'}</button>
+              <button type="button" disabled={!selectedConversations.length} onClick={() => void markSelectedAsRead()}>Marquer comme lu</button>
+              <button type="button" disabled={!selectedConversations.length || !customMessageFilters.length} aria-expanded={bulkSubmenu === 'filters'} onClick={() => setBulkSubmenu(current => current === 'filters' ? '' : 'filters')}>Ajouter à un filtre existant<FontAwesomeIcon icon={faChevronRight} /></button>
+              {bulkSubmenu === 'filters' && <div className="message-filter-submenu">{customMessageFilters.map(filter => <button type="button" key={filter.id} onClick={() => addSelectionToCustomFilter(filter.id)}>{filter.name}</button>)}</div>}
+              <button type="button" disabled={!selectedConversations.length} onClick={() => openCustomFilterEditor(null, selectedConversations.map(id => `conversation:${id}`))}>Créer un nouveau filtre avec la sélection</button>
+              <button className="danger-action" type="button" disabled={!selectedConversations.length} onClick={() => { setBulkMenuOpen(false); setSelectionDeleteConfirm(true); }}><FontAwesomeIcon icon={faTrash} /> Supprimer les discussions</button>
+            </> : <>
+              <button type="button" onClick={() => openCustomFilterEditor()}><FontAwesomeIcon icon={faPlus} /> Nouveau filtre</button>
+              <button type="button" onClick={() => { setFilterManagerOpen(true); setBulkMenuOpen(false); }}>Gérer les filtres</button>
+              <button type="button" onClick={() => { setBulkMenuOpen(false); void markAllAsRead(); }}>Tout marquer comme lu</button>
+            </>}
+          </div>}
+        </div>
+      </div>
+      {selectionDeleteConfirm && <div className="message-filter-modal-backdrop" onClick={() => setSelectionDeleteConfirm(false)}><section className="message-filter-modal message-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="message-delete-title" onClick={event => event.stopPropagation()}>
+        <div className="message-filter-modal-heading"><div><p className="eyebrow">Confirmer l’action</p><h2 id="message-delete-title">Retirer les discussions ?</h2></div><button type="button" aria-label="Fermer" onClick={() => setSelectionDeleteConfirm(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
+        <p>{selectedConversations.length} discussion(s) seront masquées de votre liste. Les messages ne seront pas supprimés.</p>
+        <div className="message-filter-modal-actions"><button className="button button-outline" type="button" onClick={() => setSelectionDeleteConfirm(false)}>Annuler</button><button className="button button-primary" type="button" onClick={() => void hideSelectedConversations()}>Retirer</button></div>
+      </section></div>}
+      {filterManagerOpen && <div className="message-filter-modal-backdrop" onClick={() => setFilterManagerOpen(false)}><section className="message-filter-modal message-filter-manager" role="dialog" aria-modal="true" aria-labelledby="message-filter-manager-title" onKeyDown={event => { if (event.key === 'Escape') setFilterManagerOpen(false); }} onClick={event => event.stopPropagation()}>
+        <div className="message-filter-modal-heading"><div><p className="eyebrow">Messagerie</p><h2 id="message-filter-manager-title">Gérer les filtres</h2></div><button type="button" aria-label="Fermer" onClick={() => setFilterManagerOpen(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
+        {customMessageFilters.length ? <div className="message-managed-filters">{customMessageFilters.map(filter => <article className="message-managed-filter" key={filter.id}><div><strong>{filter.name}</strong><small>{filter.members?.length || 0} élément(s) associé(s)</small></div><div className="message-managed-filter-actions"><button type="button" onClick={() => { setFilterManagerOpen(false); openCustomFilterEditor(filter); }}>Renommer</button><button className="danger-action" type="button" onClick={() => deleteCustomMessageFilter(filter.id)}><FontAwesomeIcon icon={faTrash} /> Supprimer</button></div></article>)}</div> : <p className="message-filter-empty">Aucun filtre personnalisé. Créez-en un pour organiser vos discussions.</p>}
+        <div className="message-filter-modal-actions"><button className="button button-outline" type="button" onClick={() => setFilterManagerOpen(false)}>Fermer</button><button className="button button-primary" type="button" onClick={() => { setFilterManagerOpen(false); openCustomFilterEditor(); }}>Nouveau filtre</button></div>
+      </section></div>}
       <div className="messenger-layout">
         <aside className="conversation-list">
           <label className="conversation-search"><FontAwesomeIcon icon={faMagnifyingGlass} /><input aria-label="Rechercher une discussion" value={messageSearch} onChange={event => setMessageSearch(event.target.value)} placeholder="Chercher une discussion" /></label>
           <div className="message-filter-tabs" role="tablist" aria-label="Filtres de messagerie">
-            {[['all','TOUTES'],['unread','NON LUES'],['orders','COMMANDES']].map(([id,label]) => <button role="tab" aria-selected={messageFilter === id} type="button" className={messageFilter === id ? 'active' : ''} key={id} onClick={() => setMessageFilter(id)}>{label}</button>)}
-            {messageLabels.map(label => <button role="tab" aria-selected={messageFilter === `label:${label.id}`} type="button" className={messageFilter === `label:${label.id}` ? 'active' : ''} key={label.id} onClick={() => setMessageFilter(`label:${label.id}`)}>{label.name}</button>)}
-            <button className="message-category-add" type="button" aria-label="Créer une catégorie et choisir les discussions" title="Ajouter une catégorie" onClick={() => { setCategoryComposer(open => !open); setCategoryConversationDraft(selectedConversations); }}><FontAwesomeIcon icon={faPlus} /></button>
+            {[['all','Toutes'],['unread','Non lues']].map(([id,label]) => <button role="tab" aria-selected={messageFilter === id} type="button" className={messageFilter === id ? 'active' : ''} key={id} onClick={() => setMessageFilter(id)}>{label}</button>)}
+            {customMessageFilters.map(filter => <span className="message-filter-pill" key={filter.id} role="presentation"><button role="tab" aria-selected={messageFilter === `custom:${filter.id}`} type="button" className={messageFilter === `custom:${filter.id}` ? 'active' : ''} onClick={() => setMessageFilter(`custom:${filter.id}`)}>{filter.name}</button><button className="message-filter-edit" type="button" aria-label={`Modifier le filtre ${filter.name}`} title="Modifier le filtre" onClick={() => openCustomFilterEditor(filter)}><FontAwesomeIcon icon={faPen} /></button><button className="message-filter-delete" type="button" aria-label={`Supprimer le filtre ${filter.name}`} onClick={() => deleteCustomMessageFilter(filter.id)}><FontAwesomeIcon icon={faXmark} /></button></span>)}
+            <button className="message-filter-add" type="button" onClick={() => openCustomFilterEditor()}><FontAwesomeIcon icon={faPlus} /> Nouveau filtre</button>
           </div>
-          {bulkMenuOpen && <div className="message-bulk-menu"><strong>{selectedConversations.length ? `${selectedConversations.length} discussion(s) sélectionnée(s)` : 'Sélectionnez des discussions'}</strong>{messageLabels.map(label => <button type="button" key={label.id} disabled={!selectedConversations.length} onClick={() => addSelectedToLabel(label.id)}>Ajouter à « {label.name} »</button>)}<button type="button" onClick={() => { setCategoryComposer(true); setBulkMenuOpen(false); setCategoryConversationDraft(selectedConversations); }}>Créer une catégorie</button><button className="danger-action" type="button" disabled={!selectedConversations.length} onClick={hideSelectedConversations}><FontAwesomeIcon icon={faTrash} /> Supprimer de ma liste</button></div>}
-          {categoryComposer && <form className="message-category-composer" onSubmit={saveMessageCategory}><label>Nom de la catégorie<input maxLength="40" required value={categoryNameDraft} onChange={event => setCategoryNameDraft(event.target.value)} placeholder="Ex. À contacter, Favoris" /></label><strong>Choisissez les discussions à classer</strong><div className="category-conversation-options">{conversations.map(row => <label key={row.conversationId}><input type="checkbox" checked={categoryConversationDraft.includes(row.conversationId)} onChange={() => setCategoryConversationDraft(current => current.includes(row.conversationId) ? current.filter(id => id !== row.conversationId) : [...current, row.conversationId])} /><span>{row.name}</span><small>{row.location}</small></label>)}</div><div><button className="button button-primary" type="submit">Enregistrer la catégorie</button><button className="button button-outline" type="button" onClick={() => setCategoryComposer(false)}>Annuler</button></div></form>}
-          <div className="conversation-rows">{filteredRows.map(row => <article className={`conversation-preview${activeRow?.conversationId === row.conversationId ? ' active' : ''}`} key={row.conversationId}>
-            {row.conversationId ? <label className="conversation-select" aria-label={`Sélectionner ${row.name}`}><input type="checkbox" checked={selectedConversations.includes(row.conversationId)} onChange={() => toggleSelected(row.conversationId)} /></label> : <span className="conversation-select-placeholder" />}
-            <button className="conversation-open" type="button" onClick={() => openConversation(row.key)}><span className="conversation-avatar">{row.name.slice(0, 1)}</span><span className="conversation-info"><strong>{row.name}</strong><small>{row.last?.storyContext ? `Réponse à la story : ${row.last.storyContext.text || 'Story partagée'}` : row.last?.text || 'Conversation ouverte'}</small>{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? new Date(row.last.at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</time></button>
+          {filterComposerOpen && <div className="message-filter-modal-backdrop" onClick={closeFilterComposer}><section className="message-filter-modal" role="dialog" aria-modal="true" aria-labelledby="message-filter-title" tabIndex={-1} onKeyDown={event => { if (event.key === 'Escape') closeFilterComposer(); }} onClick={event => event.stopPropagation()}>
+            <div className="message-filter-modal-heading"><div><p className="eyebrow">Messagerie</p><h2 id="message-filter-title">{filterEditingId ? 'Modifier le filtre' : 'Créer un filtre'}</h2></div><button type="button" aria-label="Fermer" onClick={closeFilterComposer}><FontAwesomeIcon icon={faXmark} /></button></div>
+            <form onSubmit={saveCustomMessageFilter}>
+              <label className="message-filter-name">Nom du filtre<input autoFocus maxLength="40" required value={filterNameDraft} onChange={event => setFilterNameDraft(event.target.value)} placeholder="Ex. Fournisseurs, À relancer" /></label>
+              <strong className="message-filter-options-title">Boutiques et discussions à inclure (facultatif)</strong>
+              <div className="message-filter-options">{filterDiscussionOptions.map(option => <label key={option.id}><input type="checkbox" checked={filterDiscussionDraft.includes(option.id)} onChange={() => toggleFilterDiscussion(option.id)} /><span><b>{option.title}</b><small>{option.subtitle}</small></span></label>)}</div>
+              {!filterDiscussionOptions.length && <p className="message-filter-empty">Aucune boutique ou discussion disponible pour le moment.</p>}
+              <div className="message-filter-modal-actions"><button className="button button-outline" type="button" onClick={closeFilterComposer}>Annuler</button><button className="button button-primary" type="submit" disabled={!filterNameDraft.trim()}>{filterEditingId ? 'Enregistrer' : 'Créer le filtre'}</button></div>
+            </form>
+          </section></div>}
+          <div className="conversation-rows">{messagesLoading ? Array.from({ length: 5 }, (_, index) => <div className="conversation-skeleton" key={index}><i /><span><b /><small /></span></div>) : filteredRows.map(row => <article className={`conversation-preview${activeRow?.conversationId === row.conversationId ? ' active' : ''}`} key={row.conversationId || row.shopId}>
+            {selectionMode && row.conversationId && <label className="conversation-select" aria-label={`Sélectionner ${row.name}`}><input type="checkbox" checked={selectedConversations.includes(row.conversationId)} onChange={() => toggleSelected(row.conversationId)} /></label>}
+            <button className="conversation-open" type="button" onPointerDown={event => startLongPress(event, row)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress} onContextMenu={event => selectFromContextMenu(event, row)} onClick={event => handleConversationClick(event, row)}><span className="conversation-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}</span><span className="conversation-info"><strong>{row.name}</strong><small>{row.last?.storyContext ? `Réponse à la story : ${row.last.storyContext.text || 'Story partagée'}` : row.last?.text || 'Conversation ouverte'}</small>{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? new Date(row.last.at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</time></button>
           </article>)}</div>
-          {!filteredRows.length && <div className="conversation-empty"><FontAwesomeIcon icon={faCommentDots} /><p>{messageFilter === 'all' ? 'Aucune conversation pour le moment. Ouvrez une boutique pour lui écrire.' : 'Aucune discussion dans ce filtre.'}</p></div>}
+          {!messagesLoading && !filteredRows.length && <div className="conversation-empty"><FontAwesomeIcon icon={faCommentDots} /><p>{messageFilter === 'all' ? 'Aucune conversation pour le moment. Ouvrez une boutique pour lui écrire.' : 'Aucune discussion dans ce filtre.'}</p></div>}
         </aside>
-        <section className="conversation-thread">{!activeRow ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Les conversations de votre compte apparaîtront ici.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowRight} /></button><span className="conversation-avatar">{activeRow.name.slice(0, 1)}</span><div><strong>{activeRow.name}</strong><small>{activeRow.location} · Messagerie boutique</small></div>{activeRow.conversationId && <button type="button" className="thread-tag" onClick={() => { setSelectedConversations([activeRow.conversationId]); setBulkMenuOpen(true); }}><FontAwesomeIcon icon={faEllipsisVertical} /> Options</button>}</header><div className="thread-messages">{thread.length ? thread.map(message => <div className={`chat-message ${message.role}`} key={message.id}>{message.storyContext && <button className="story-message-card" type="button" onClick={() => showStoryContext(message.storyContext)}><img src={imageSource(message.storyContext.image, 220)} alt="" /><span><strong>{message.storyContext.shopName || 'Story de la boutique'}</strong><small>{message.storyContext.text || 'Voir la story partagée'}</small><em>Ouvrir la story</em></span><FontAwesomeIcon icon={faArrowRight} /></button>}<p className={`chat-bubble ${message.role}`}>{message.text}{message.ai && <small>Réponse automatique</small>}</p><time>{new Date(message.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time></div>) : <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><p>Écrivez à cette boutique. Vous pouvez joindre une story au premier message.</p></div>}</div><form className="thread-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} placeholder="Écrire un message…" aria-label="Message" /><button type="submit" aria-label="Envoyer le message"><FontAwesomeIcon icon={faPaperPlane} /></button></form></>}</section>
+        <section className="conversation-thread">{!activeRow ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Les conversations de votre compte apparaîtront ici.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowLeft} /></button>{activeRow.shopId && profile?.type !== 'vendeur' ? <button type="button" className="thread-recipient-profile" aria-label={`Voir la boutique ${activeRow.name}`} onClick={() => openStore(activeRow.shopId)}><span className="conversation-avatar">{activeRow.avatarUrl ? <img src={activeRow.avatarUrl} alt="" /> : activeRow.name.slice(0, 1)}</span><span><strong>{activeRow.name}</strong><small>{activeRow.location} · Voir la boutique</small></span><FontAwesomeIcon className="thread-recipient-arrow" icon={faArrowRight} /></button> : <div className="thread-recipient-profile is-private"><span className="conversation-avatar">{activeRow.name.slice(0, 1)}</span><span><strong>{activeRow.name}</strong><small>{activeRow.location} · Messagerie boutique</small></span></div>}</header><div className="thread-messages" ref={threadScrollRef}>{thread.length ? thread.map(message => <div className={`chat-message ${message.role} ${isCurrentUserMessage(message) ? 'mine' : 'incoming'}`} key={message.id}>{message.storyContext && <button className="story-message-card" type="button" onClick={() => showStoryContext(message.storyContext)}><img src={imageSource(message.storyContext.image, 220)} alt="" /><span><strong>{message.storyContext.shopName || 'Story de la boutique'}</strong><small>{message.storyContext.text || 'Voir la story partagée'}</small><em>Ouvrir la story</em></span><FontAwesomeIcon icon={faArrowRight} /></button>}<p className={`chat-bubble ${message.role} ${isCurrentUserMessage(message) ? 'mine' : 'incoming'}`}>{message.text}{message.ai && <small>Réponse automatique</small>}</p><time>{new Date(message.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time></div>) : <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><p>Écrivez à cette boutique. Vous pouvez joindre une story au premier message.</p></div>}</div><form className="thread-composer" onSubmit={sendConversationMessage}><input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} placeholder="Écrire un message…" aria-label="Message" disabled={messageSending} /><button type="submit" aria-label="Envoyer le message" disabled={messageSending || !messageDraft.trim()}><FontAwesomeIcon icon={faPaperPlane} /></button></form></>}</section>
       </div>
     </div>;
   }
@@ -2562,7 +2913,7 @@ function App() {
             <form className="checkout-form" onSubmit={event => submitCheckout(event, { orderSubmitting, setNotice, supabase, profile, cartProducts, setDatabaseOrders, setDatabaseNotifications, setOrderSubmitting, checkout, cashOnDelivery, appliedCoupon, setAppliedCoupon, setCouponCode, setCheckout, setCart })}>
               <h3>Livraison à domicile</h3>
               <AddressPicker addresses={databaseAddresses} selectedId={checkout.selectedAddressId} onSelect={address => setCheckout(current => ({ ...current, selectedAddressId: address?.id || '', name: address?.recipient_name || '', phone: address?.phone || '', quartier: address?.neighborhood || '', address: address?.street_address || '', landmark: address?.landmark || '' }))} />
-              <label>Nom complet<input required autoComplete="name" placeholder="Nom du destinataire" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label>
+              <label><span className="auth-field-label"><FontAwesomeIcon icon={faUser} aria-hidden="true" />Nom complet</span><input required autoComplete="name" placeholder="Nom du destinataire" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label>
               <label>Téléphone de contact<input required type="tel" autoComplete="tel" placeholder="+243…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
               <label>Quartier à Goma<input required autoComplete="address-level3" placeholder="Saisissez votre quartier" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} /></label>
               <label>Adresse<input required autoComplete="street-address" placeholder="Avenue, numéro, commune" value={checkout.address} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label>
@@ -2603,11 +2954,67 @@ function App() {
     const sellerOrders = [...new Map(sellerOrderItems.map(item => [item.order.id, item.order])).values()];
     const paidSellerSales = sellerOrderItems.filter(item => item.order.payment_status === 'paid')
       .reduce((sum, item) => sum + Number(item.unit_price_fc || 0) * Number(item.quantity || 0), 0);
+    const viewTitles = {
+      orders: 'Mes commandes & achats',
+      favorites: 'Mes favoris',
+      returns: 'Demandes de retour',
+      coupons: 'Codes de réduction',
+      profile: 'Informations personnelles',
+      addresses: 'Mon carnet d’adresses',
+      wallets: 'Coordonnées Mobile Money',
+      notifications: 'Notifications',
+      currency: 'Devise principale',
+      support: 'Aide & Service client',
+      seller: 'Gérer ma boutique'
+    };
+    const defaultNotificationPreferences = { email: true, sms: false, whatsapp: false };
+    const notificationPreferences = profile
+      ? { ...defaultNotificationPreferences, ...(notificationPreferenceMap[profile.id] || {}) }
+      : defaultNotificationPreferences;
+    const accountMenuGroups = [
+      { title: 'Mon activité', items: [
+        { id: 'orders', title: 'Mes commandes & achats', description: 'Suivre vos achats et livraisons', icon: faShoppingCart },
+        { id: 'favorites', title: 'Mes favoris', description: 'Retrouver les articles enregistrés', icon: faBookmark },
+        { id: 'returns', title: 'Demandes de retour', description: 'Consulter le suivi après-vente', icon: faRotateLeft },
+        { id: 'coupons', title: 'Codes de réduction', description: 'Offres actives des boutiques', icon: faTag }
+      ] },
+      { title: 'Gérer mon compte', items: [
+        { id: 'profile', title: 'Informations personnelles', description: 'Nom, téléphone et photo', icon: faUser },
+        { id: 'addresses', title: 'Mon carnet d’adresses', description: 'Adresses de livraison enregistrées', icon: faLocationDot },
+        { id: 'wallets', title: 'Coordonnées Mobile Money', description: 'Airtel Money, M-Pesa, Orange Money', icon: faCreditCard }
+      ] },
+      { title: 'Préférences & Support', items: [
+        { id: 'notifications', title: 'Notifications', description: 'Choisir comment être informé', icon: faBell },
+        { id: 'currency', title: 'Devise principale', description: 'Franc congolais ou dollar US', icon: faCreditCard },
+        { id: 'support', title: 'Aide & Service client', description: 'Obtenir de l’aide sur SokoTN', icon: faCircleQuestion }
+      ] }
+    ];
+    const setNotificationPreference = (channel, enabled) => {
+      if (!profile) return;
+      setNotificationPreferenceMap(current => ({
+        ...current,
+        [profile.id]: { ...defaultNotificationPreferences, ...(current[profile.id] || {}), [channel]: enabled }
+      }));
+    };
     if (!profile && sessionLoading) return <div className="page-container content-page account-page profile-loading" role="status" aria-label="Chargement du profil"><span className="visually-hidden">Chargement de votre profil…</span><div className="profile-skeleton-card" aria-hidden="true"><i /><div><b /><span /><span /></div><em /><em /></div><div className="profile-skeleton-section" aria-hidden="true"><b /><span /><span /><span /></div></div>;
-    if (profile) return <div className="page-container content-page account-page"><p className="eyebrow">Espace personnel</p><h1>Bonjour {profile.name}</h1>
-      <div className="profile-card"><div className="profile-avatar">{profile.profilePhoto ? <img src={profile.profilePhoto} alt="Photo de profil" /> : <FontAwesomeIcon icon={profile.type === 'vendeur' ? faStore : faUser} />}</div><div><strong>{profile.name}</strong><span>{profile.email}</span><span className="role-pill">{profile.type === 'vendeur' ? 'Compte vendeur' : 'Compte client'}</span></div><button className="button button-outline" type="button" onClick={() => { setProfileSyncStatus('idle'); setProfileEditing(editing => !editing); }}>{profileEditing ? 'Fermer la modification' : 'Modifier mon profil'}</button><button className="button button-outline" type="button" onClick={signOutAccount}>Se déconnecter</button></div>
-      {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="auth-confirmation google-phone-reminder" role="status"><p>Votre compte Google ne contient pas encore de numéro de téléphone. Ajoutez-en un pour faciliter vos commandes et livraisons.</p><button type="button" onClick={() => { setProfileSyncStatus('idle'); setProfileEditing(true); }}>Ajouter mon numéro</button></div>}
-      {profileEditing && <form className="profile-edit-form" onSubmit={async event => {
+    if (profile) return <div className="page-container content-page account-page">
+      {accountView === 'home' && <>
+        <div className="account-page-heading"><p className="eyebrow">Espace personnel</p><h1>Mon compte</h1></div>
+        <section className="account-profile-hero">
+          <div className="account-profile-avatar">{(profile.profilePhoto || profile.shopLogo) && !profileAvatarFailed ? <img src={profile.profilePhoto || profile.shopLogo} alt="" onError={() => setProfileAvatarFailed(true)} /> : <span>{profile.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || <FontAwesomeIcon icon={faUser} />}</span>}</div>
+          <div className="account-profile-copy"><h2>{profile.name}</h2><p>{[profile.email, profile.phone].filter(Boolean).join(' · ')}</p><span className="account-role-badge">{profile.type === 'vendeur' ? 'Compte vendeur' : 'Compte client'}</span></div>
+          <button className="account-profile-edit" type="button" aria-label="Modifier les informations personnelles" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}><FontAwesomeIcon icon={faPen} /></button>
+        </section>
+        {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="auth-confirmation google-phone-reminder" role="status"><p>Votre compte Google ne contient pas encore de numéro de téléphone. Ajoutez-en un pour faciliter vos commandes et livraisons.</p><button type="button" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}>Ajouter mon numéro</button></div>}
+        <section className="seller-activity-card"><div><p className="eyebrow">{profile.type === 'vendeur' ? 'Espace vendeur' : 'Développez votre activité'}</p><h2>{profile.type === 'vendeur' ? 'Votre boutique sur Soko TN' : 'Vous vendez sur Soko TN ?'}</h2><p>{profile.type === 'vendeur' ? 'Gérez vos produits, commandes et informations de boutique.' : 'Présentez vos produits et gérez vos commandes depuis votre espace vendeur.'}</p></div><button className="button button-primary" type="button" onClick={() => {
+          if (profile.type === 'vendeur') setAccountView('seller');
+          else { setProfile(null); resetAuthForm({ mode: 'register', type: 'vendeur' }); }
+        }}>{profile.type === 'vendeur' ? 'Gérer ma boutique' : 'Créer ma boutique'}<FontAwesomeIcon icon={faArrowRight} /></button></section>
+        {accountMenuGroups.map(group => <section className="account-menu-section" key={group.title}><h2>{group.title}</h2><div className="account-menu-card">{group.items.map(item => <button className="account-menu-row" type="button" key={item.id} onClick={() => { setProfileSyncStatus('idle'); setProfilePhotoPreview(''); setAccountView(item.id); }}><span className="account-menu-icon"><FontAwesomeIcon icon={item.icon} /></span><span className="account-menu-copy"><strong>{item.title}</strong><small>{item.description}</small></span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>)}</div></section>)}
+        <footer className="account-page-footer"><button className="account-logout-button" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} />Se déconnecter</button><small>SokoTN · Version 1.0.0</small></footer>
+      </>}
+      {accountView !== 'home' && <header className="account-subview-header"><button className="account-back-button" type="button" onClick={() => setAccountView('home')}><FontAwesomeIcon icon={faArrowLeft} /> Retour</button><div><p className="eyebrow">Mon compte</p><h1>{viewTitles[accountView] || 'Mon compte'}</h1></div></header>}
+      {accountView === 'profile' && <form className="profile-edit-form" onSubmit={async event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         const newPassword = String(form.get('newPassword') || '');
@@ -2689,11 +3096,23 @@ function App() {
           setNotice(error.message || 'Les modifications du profil ont échoué.');
         }
       }}>
-        <div className="form-section-heading"><span className="account-icon"><FontAwesomeIcon icon={faUser} /></span><div><h2>Modifier mon profil</h2><p>Mettez à jour vos coordonnées et votre photo.</p></div></div>
+        <div className="profile-edit-intro">
+          <label className="profile-camera-picker" aria-label="Changer la photo de profil">
+            <span className="profile-edit-avatar">{profilePhotoPreview || (profile.profilePhoto && !profileAvatarFailed) ? <img src={profilePhotoPreview || profile.profilePhoto} alt="" /> : profile.shopLogo && !profileAvatarFailed ? <img src={profile.shopLogo} alt="" /> : <span>{profile.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || <FontAwesomeIcon icon={faUser} />}</span>}</span>
+            <span className="profile-camera-icon"><FontAwesomeIcon icon={faCamera} /></span>
+            <input name="profilePhoto" type="file" accept="image/*" onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              if (!file) { setProfilePhotoPreview(''); return; }
+              readStoryPhoto(file).then(setProfilePhotoPreview).catch(error => setNotice(error.message));
+            }} />
+          </label>
+          <div><p className="eyebrow">Mon profil</p><h2>Informations personnelles</h2><p>Modifiez rapidement vos coordonnées et votre photo.</p></div>
+        </div>
         <div className="profile-form-grid">
           <label>Nom complet<input name="name" required defaultValue={profile.name} autoComplete="name" /></label>
-          <label>Téléphone<input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" required={profile.type === 'vendeur'} placeholder="+243…" /><small>Ex. +243 812 345 678 ou 0812 345 678</small></label>
-          <label className="profile-photo-field">Photo de profil<input name="profilePhoto" type="file" accept="image/*" /></label>
+          <label><span className="auth-field-label"><FontAwesomeIcon icon={faPhone} aria-hidden="true" />Téléphone</span><input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" required={profile.type === 'vendeur'} placeholder="+243…" /><small>Ex. +243 812 345 678 ou 0812 345 678</small></label>
+          <label>Adresse e-mail<input value={profile.email || ''} readOnly /></label>
+          <label>Ville<input value={profile.shopLocation || 'Goma'} readOnly /></label>
           <label className="profile-address-field">Adresse de domicile<input name="homeAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère · Goma" /></label>
           {profile.type === 'vendeur' && <>
             <label>Nom de la boutique<input name="shopName" required defaultValue={profile.shopName || ''} /></label>
@@ -2714,27 +3133,40 @@ function App() {
         </div>
         <details className="password-edit"><summary>Changer mon mot de passe</summary><div className="profile-form-grid"><PasswordField id="profile-new-password" className="profile-password-field" label="Nouveau mot de passe" name="newPassword" minLength="8" autoComplete="new-password" placeholder="8 caractères minimum" /><PasswordField id="profile-confirm-password" className="profile-password-field" label="Confirmer le mot de passe" name="confirmPassword" minLength="8" autoComplete="new-password" placeholder="Répéter le mot de passe" /></div><small>Choisissez un mot de passe unique d’au moins 8 caractères.</small></details>
         <p className={`profile-save-status ${profileSyncStatus}`} role="status" aria-live="polite">{profileSyncStatus === 'saving' ? 'Enregistrement de vos informations…' : profileSyncStatus === 'error' ? 'Échec de l’enregistrement. Corrigez les champs ou réessayez.' : profileSyncStatus === 'saved' ? 'Modifications enregistrées.' : ''}</p>
-        <div className="profile-form-actions"><button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setProfileEditing(false)}>Annuler</button></div>
+        <div className="profile-form-actions"><button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setAccountView('home')}>Annuler</button></div>
       </form>}
-      {profile.type === 'vendeur' ? <section className="seller-dashboard">
+      {profile.type === 'vendeur' && accountView === 'seller' && <section className="seller-dashboard">
         <div className="section-heading"><div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2></div></div><p className="page-intro">{profile.shopLocation} · {profile.shopPhone}</p><p className="page-intro">Gérez vos produits, vos stories et les informations de votre boutique.</p>
-        <nav className="seller-portal-nav" aria-label="Sections vendeur">{[['seller-overview','Tableau de bord'],['seller-finance','Portefeuille & retraits'],['seller-statistics','Statistiques'],['seller-products','Produits'],['seller-inventory','Stock'],['seller-stories','Stories'],['seller-orders','Commandes'],['seller-returns','Retours & litiges'],['seller-coupons','Promotions'],['seller-inbox','Messagerie'],['seller-reviews','Avis'],['seller-security','KYC & sécurité']].map(([id,label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}</button>)}<button type="button" onClick={() => { setProfileEditing(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Boutique & livraison</button></nav>
+        <nav className="seller-portal-nav" aria-label="Sections vendeur">{[['seller-overview','Tableau de bord'],['seller-finance','Portefeuille & retraits'],['seller-statistics','Statistiques'],['seller-products','Produits'],['seller-inventory','Stock'],['seller-stories','Stories'],['seller-orders','Commandes'],['seller-returns','Retours & litiges'],['seller-coupons','Promotions'],['seller-inbox','Messagerie'],['seller-reviews','Avis'],['seller-security','KYC & sécurité']].map(([id,label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}</button>)}<button type="button" onClick={() => { setAccountView('profile'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Boutique & livraison</button></nav>
         <section className="seller-portal-overview" id="seller-overview"><div><small>Produits</small><strong>{sellerProducts.length}</strong></div><div><small>Commandes boutique</small><strong>{sellerOrders.length}</strong></div><div><small>Stock faible</small><strong>{sellerProducts.filter(item => Number(item.stock) < 5).length}</strong></div><div><small>Ventes payées</small><strong>{money(paidSellerSales)}</strong></div><div><small>Vues produits</small><strong>{sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)}</strong></div><div><small>Vues stories</small><strong>{stories.filter(story => story.shopId === profile.shopId).reduce((sum,story) => sum + Number(story.views || 0),0)}</strong></div></section>
         <section className="seller-operation-notice" id="seller-statistics"><div><p className="eyebrow">Statistiques & rapports</p><h3>Activité de la boutique</h3><p>{sellerOrders.filter(order => order.status === 'delivered').length} commande(s) livrée(s) · {sellerProducts.reduce((sum,item) => sum + Number(item.stock || 0),0)} unité(s) en stock · {sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)} vues produit(s).</p></div></section>
         <section className="certification-card" id="seller-security"><div><span className="eyebrow">Certification SokoTN</span><strong>{certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Demande en cours d’examen' : 'Boutique non certifiée'}</strong><small>Les justificatifs sont envoyés dans un espace privé pour examen.</small></div><span className="certification-indicator"><FontAwesomeIcon icon={faCircleCheck} /></span><form onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}><label>Numéro d’enregistrement<input name="businessId" required defaultValue={profile.shopBusinessId || ''} placeholder="Numéro ou référence officielle" /></label><KycUploads /><button className="button button-outline" type="submit" disabled={certification === 'review' || certification === 'certified'}>{certification === 'none' ? 'Envoyer les justificatifs' : certification === 'review' ? 'Examen en cours' : 'Certification validée'}</button></form></section>
 
-      <section className="seller-ai-settings" id="seller-inbox"><div><p className="eyebrow">Messagerie et assistant</p><h3>{profile.shopAI?.enabled ? 'Assistant automatique activé' : 'Activez les réponses automatiques'}</h3><p>Renseignez vos produits, délais, règles de paiement et politiques dans la modification du profil. Ces informations alimentent les réponses de la boutique.</p></div><button className="button button-outline" type="button" onClick={() => { setProfileEditing(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Configurer l’assistant</button><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Ouvrir la messagerie<FontAwesomeIcon icon={faArrowRight} /></button></section>
+      <section className="seller-ai-settings" id="seller-inbox"><div><p className="eyebrow">Messagerie et assistant</p><h3>{profile.shopAI?.enabled ? 'Assistant automatique activé' : 'Activez les réponses automatiques'}</h3><p>Renseignez vos produits, délais, règles de paiement et politiques dans la modification du profil. Ces informations alimentent les réponses de la boutique.</p></div><button className="button button-outline" type="button" onClick={() => { setAccountView('profile'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Configurer l’assistant</button><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Ouvrir la messagerie<FontAwesomeIcon icon={faArrowRight} /></button></section>
 
         <form className="story-publish" id="seller-stories" onSubmit={event => publishStory(event, { supabase, profile, databaseProducts, setNotice, readStoryPhoto, imageSource, categoryImages, setStories })}><div className="story-form-heading"><span className="story-form-icon"><FontAwesomeIcon icon={faWandMagicSparkles} /></span><div><h3>Publier une story</h3><small>Partagez une nouveauté de votre boutique.</small></div></div><label>Photo de la story<input name="photo" type="file" accept="image/*" /><small>Image compressée automatiquement. Maximum 8 Mo.</small></label><label>Message court<input name="text" maxLength="100" placeholder="Ex. Nouveau stock disponible" /></label><label>Produit associé<select name="product"><option value="">Choisir un produit (facultatif si photo)</option>{databaseProducts.filter(item => item.shopId === profile.shopId).map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><button className="button button-primary" type="submit"><FontAwesomeIcon icon={faPlus} /> Publier la story</button></form>
 
         <form className="seller-product-form" id="seller-products" key={sellerProductEditing?.id || 'seller-product-new'} onSubmit={submitProduct}><h3>{sellerProductEditing ? 'Modifier le produit' : 'Publier un produit'}</h3><label>Nom du produit<input name="name" required defaultValue={sellerProductEditing?.name || ''} placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat" defaultValue={sellerProductEditing?.cat || CATEGORIES[0].id}>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix actuel (FC)<input name="price" type="number" min="1" required defaultValue={sellerProductEditing?.price || ''} placeholder="Ex. 25000" /></label><label>Prix avant promotion<input name="originalPrice" type="number" min="1" defaultValue={sellerProductEditing?.originalPrice || ''} /></label><label>Fin de promotion<input name="promotionEndsAt" type="datetime-local" defaultValue={sellerProductEditing?.promotionEndsAt ? new Date(sellerProductEditing.promotionEndsAt).toISOString().slice(0,16) : ''} /></label><label>Stock<input name="stock" type="number" min="0" defaultValue={sellerProductEditing?.stock ?? 1} /></label></div><label>Description<textarea name="description" rows="3" defaultValue={sellerProductEditing?.desc || ''} placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" type="file" accept="image/*" multiple /><small>{sellerProductEditing?.images?.length ? `${sellerProductEditing.images.length} photo(s) déjà enregistrée(s). Choisissez de nouveaux fichiers pour les remplacer.` : 'Ajoutez jusqu’à deux photos du produit. Maximum 8 Mo par photo.'}</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked={sellerProductEditing?.delivery?.sameDay !== false} /> Le jour même</label><label><input type="radio" name="delivery" value="custom" defaultChecked={sellerProductEditing?.delivery?.sameDay === false} /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.min || 2} /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.max || 3} /><span>jours</span></fieldset><button className="button button-primary" type="submit">{sellerProductEditing ? 'Enregistrer les modifications' : 'Publier dans le catalogue'}</button>{sellerProductEditing && <button className="button button-outline" type="button" onClick={() => setSellerProductEditing(null)}>Annuler</button>}</form>
         <div className="seller-product-list" id="seller-inventory"><h3>Mon inventaire ({sellerProducts.length})</h3>{catalogStatus === 'loading' ? <p role="status">Chargement de l’inventaire…</p> : catalogStatus === 'error' ? <p role="alert">Impossible de charger l’inventaire. Vérifiez votre connexion et réessayez.</p> : sellerProducts.length ? sellerProducts.map(item => <form className="seller-inventory-item" key={item.id} onSubmit={event => saveSellerInventory(event, item)}><strong>{item.name}</strong><label>Prix (FC)<input name="price" type="number" min="1" step="1" required defaultValue={item.price} /></label><label>Stock<input name="stock" type="number" min="0" step="1" required defaultValue={item.stock ?? 0} /></label><div><button className="button button-outline" type="button" onClick={() => { setSellerProductEditing(item); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Modifier</button><button className="button button-outline" name="action" value="save" type="submit">Enregistrer</button><button className="inventory-archive" name="action" value="archive" type="submit">Archiver</button><button className="inventory-delete" name="action" value="delete" type="submit" aria-label={`Supprimer ${item.name}`}><FontAwesomeIcon icon={faTrash} /></button></div></form>) : <p>Aucun produit publié pour cette boutique. Ajoutez une offre avec le formulaire ci-dessus.</p>}</div>
         <div className="seller-operation-notice" id="seller-reviews"><h3>Avis & réputation</h3><p>Les avis peuvent être consultés sur les fiches produit. Le résumé vendeur par boutique dépend de l’agrégation des avis, qui n’est pas encore disponible.</p><button className="button button-outline" type="button" onClick={() => navigate('#/catalogue')}>Voir le catalogue</button></div>
-      </section> : <div className="seller-invite"><FontAwesomeIcon icon={faStore} /><div><strong>Vous vendez aussi ?</strong><p>Créez un espace vendeur pour présenter vos produits sur SokoTN.</p></div><button className="button button-outline" type="button" onClick={() => { setProfile(null); resetAuthForm({ mode: 'register', type: 'vendeur' }); }}>Créer un compte vendeur</button></div>}
-      {profile.type === 'vendeur' ? <div id="seller-orders"><OrderHistory /></div> : <div id="customer-orders"><OrderHistory /></div>}
-      {profile.type === 'client' && <><AddressBook supabase={supabase} userId={profile.id} addresses={databaseAddresses} onChange={setDatabaseAddresses} onNotice={setNotice} /><SavedMobileWallets supabase={supabase} userId={profile.id} wallets={savedMobileWallets} onChange={setSavedMobileWallets} onNotice={setNotice} /><CouponWallet coupons={activeCoupons} /><ReturnCenter supabase={supabase} profile={profile} orders={databaseOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} /></>}
-      {profile.type === 'vendeur' && <><div id="seller-finance"><SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} /></div><div id="seller-coupons"><SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} /></div><div id="seller-returns"><ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} /></div></>}
-      <p className="demo-disclaimer">Le paiement Mobile Money et les réponses automatiques ne sont pas encore disponibles.</p></div>;
+      </section>}
+      {accountView === 'orders' && <div className="account-subview-content" id={profile.type === 'vendeur' ? 'seller-orders' : 'customer-orders'}><OrderHistory /></div>}
+      {accountView === 'favorites' && <div className="account-subview-content"><SavedPage /></div>}
+      {accountView === 'returns' && <div className="account-subview-content"><ReturnCenter supabase={supabase} profile={profile} orders={profile.type === 'vendeur' ? sellerOrders : databaseOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} /></div>}
+      {accountView === 'addresses' && <div className="account-subview-content"><AddressBook supabase={supabase} userId={profile.id} addresses={databaseAddresses} onChange={setDatabaseAddresses} onNotice={setNotice} /></div>}
+      {accountView === 'wallets' && <div className="account-subview-content"><SavedMobileWallets supabase={supabase} userId={profile.id} wallets={savedMobileWallets} onChange={setSavedMobileWallets} onNotice={setNotice} /></div>}
+      {accountView === 'coupons' && <div className="account-subview-content"><CouponWallet coupons={activeCoupons} /></div>}
+      {accountView === 'notifications' && <section className="account-preferences-card"><p className="eyebrow">Préférences de contact</p><h2>Choisissez comment recevoir les nouvelles</h2><div className="account-preference-list">
+        {[['email', 'E-mail', faEnvelope], ['sms', 'SMS', faPhone], ['whatsapp', 'WhatsApp', faCommentDots]].map(([channel, label, icon]) => <label className="account-preference-row" key={channel}><span className="account-preference-icon"><FontAwesomeIcon icon={icon} /></span><span>{label}</span><input type="checkbox" role="switch" checked={notificationPreferences[channel]} onChange={event => setNotificationPreference(channel, event.target.checked)} /><span className="account-switch" aria-hidden="true" /></label>)}
+      </div><small className="account-local-note">Ces préférences sont enregistrées sur cet appareil.</small></section>}
+      {accountView === 'currency' && <section className="account-preferences-card account-currency-card"><p className="eyebrow">Affichage des prix</p><h2>Devise principale</h2><label>Afficher les prix en<select value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">Franc congolais (FC)</option><option value="USD">Dollar américain ($)</option></select></label><p className="account-local-note">Taux indicatif SokoTN : 1 USD = {USD_RATE.toLocaleString('fr-FR')} FC. Les commandes restent calculées en FC.</p></section>}
+      {accountView === 'support' && <section className="account-preferences-card account-support-card"><span className="account-support-icon"><FontAwesomeIcon icon={faCircleQuestion} /></span><h2>Besoin d’aide ?</h2><p>Notre équipe peut vous accompagner pour vos commandes, votre compte ou l’utilisation de SokoTN.</p><button className="button button-primary" type="button" onClick={() => navigate('#/messages')}>Contacter le service client<FontAwesomeIcon icon={faArrowRight} /></button></section>}
+      {profile.type === 'vendeur' && accountView === 'seller' && <div className="account-subview-content">
+        <div id="seller-finance"><SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} /></div>
+        <div id="seller-coupons"><SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} /></div>
+        <div id="seller-returns"><ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} /></div>
+      </div>}
+      </div>;
 
     return <div className="auth-page">
       <div className="auth-layout">
@@ -2770,33 +3202,31 @@ function App() {
               <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'register' })}>Créer un compte</button>
             </div>
 
+            {accountMode === 'register' && <div className="auth-role-block">
+              <p>Choisissez votre type de compte</p>
+              <div className="role-selector" role="group" aria-label="Type de compte">
+                <button type="button" className={accountType === 'client' ? 'active' : ''} aria-pressed={accountType === 'client'} onClick={() => resetAuthForm({ mode: 'register', type: 'client' })}><FontAwesomeIcon icon={faUser} /><span><strong>Compte Client</strong><small>Acheter et suivre vos commandes</small></span></button>
+                <button type="button" className={accountType === 'vendeur' ? 'active' : ''} aria-pressed={accountType === 'vendeur'} onClick={() => resetAuthForm({ mode: 'register', type: 'vendeur' })}><FontAwesomeIcon icon={faStore} /><span><strong>Compte Vendeur</strong><small>Présenter votre boutique</small></span></button>
+              </div>
+            </div>}
+
             <form key={`${accountMode}-${accountType}-${authFormVersion}`} className="account-form auth-form" onSubmit={submitAccount}>
-              {accountMode === 'register' && <>
-                <label>Nom complet<input name="name" autoComplete="name" required placeholder="Votre nom" /></label>
-                <label>Téléphone<input name="phone" type="tel" autoComplete="tel" inputMode="tel" required placeholder="+243…" aria-describedby="signup-phone-hint" /><small id="signup-phone-hint">Ex. +243 812 345 678 ou 0812 345 678.</small></label>
-              </>}
+              {accountMode === 'register' && <label className="account-field-full">Nom complet<input name="name" autoComplete="name" required placeholder="Votre nom" /></label>}
 
               {accountMode === 'register' && accountType === 'vendeur' && <div className="auth-seller-fields account-field-full">
-                <div className="auth-section-title"><span><FontAwesomeIcon icon={faStore} /></span><div><strong>Votre boutique</strong><small>Ces informations seront visibles sur votre vitrine.</small></div></div>
-                <div className="auth-form-grid">
-                  <label>Nom de la boutique<input name="shopName" required placeholder="Ex. Boutique du Centre" /></label>
-                  <label>Téléphone de la boutique<input name="shopPhone" type="tel" autoComplete="tel" inputMode="tel" required placeholder="+243…" /></label>
-                  <label>Catégorie<select name="shopCategory" required defaultValue=""><option value="" disabled>Choisir une catégorie</option>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label>
-                  <label>Adresse à Goma<input name="shopAddress" required placeholder="Adresse et repère" /></label>
-                  <input type="hidden" name="shopLocation" value="Goma" />
-                  <label className="auth-form-full">Présentation de la boutique<textarea name="shopDescription" rows="3" required placeholder="Présentez vos produits, votre expérience et vos horaires…" /></label>
-                  <label className="auth-form-full"><span>Services proposés <small className="auth-optional">Facultatif</small></span><textarea name="shopServices" rows="2" placeholder="Livraison, commandes personnalisées, réparation…" /></label>
-                  <label className="auth-form-full"><span>Numéro d’enregistrement <small className="auth-optional">Facultatif</small></span><input name="shopBusinessId" placeholder="Référence commerciale" /></label>
-                </div>
+                <div className="auth-section-title"><span><FontAwesomeIcon icon={faStore} /></span><div><strong>Votre boutique</strong><small>Les autres informations se complètent plus tard.</small></div></div>
+                <label>Nom de la boutique<input name="shopName" autoComplete="organization" required placeholder="Ex. Boutique du Centre" /></label>
+                <label>Catégorie principale<select name="shopCategory" required defaultValue=""><option value="" disabled>Choisir une catégorie</option>{MENU_CATEGORIES.map(category => <option value={category.shopCategoryId} key={category.id}>{category.label}</option>)}</select></label>
               </div>}
 
-              <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
+              <label className="account-field-full"><span className="auth-field-label"><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" />Adresse e-mail</span><input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
+              {accountMode === 'register' && <label className="account-field-full">Numéro de téléphone<input name="phone" type="tel" autoComplete="tel" inputMode="tel" required placeholder="+243 812 345 678" aria-describedby="signup-phone-hint" /><small id="signup-phone-hint">Ex. +243 812 345 678 ou 0812 345 678.</small></label>}
               <PasswordField id="account-password" className="account-field-full" label="Mot de passe" name="password" autoComplete={accountMode === 'register' ? 'new-password' : 'current-password'} minLength={accountMode === 'register' ? 8 : undefined} required placeholder={accountMode === 'register' ? '8 caractères minimum' : 'Votre mot de passe'} />
               <button className="button button-primary auth-submit account-field-full" type="submit" disabled={accountSubmitting}>{accountSubmitting ? (accountMode === 'register' ? 'Création du compte…' : 'Connexion…') : accountMode === 'register' ? 'Créer mon compte' : 'Se connecter'}{!accountSubmitting && <FontAwesomeIcon icon={faArrowRight} />}</button>
             </form>
 
             {accountMode === 'login' && <button className="auth-vendor-link" type="button" onClick={() => resetAuthForm({ mode: 'login', recoveryMode: 'request' })}>Mot de passe oublié ?</button>}
-            {!(accountMode === 'register' && accountType === 'vendeur') ? <>
+            {!(accountMode === 'register' && accountType === 'vendeur') && <>
               <div className="oauth-divider"><span>ou continuer avec</span></div>
               <button className="google-signin account-field-full" type="button" onClick={signInWithGoogle} disabled={authProviderLoading} aria-busy={authProviderLoading}>
                 <svg className="google-mark" viewBox="0 0 48 48" aria-hidden="true">
@@ -2808,46 +3238,55 @@ function App() {
                 <span>{authProviderLoading ? 'Connexion à Google…' : accountMode === 'login' ? 'Se connecter avec Google' : 'Continuer avec Google'}</span>
                 {!authProviderLoading && <FontAwesomeIcon className="google-button-arrow" icon={faArrowRight} />}
               </button>
-            </> : <p className="auth-vendor-note">La création de boutique demande quelques coordonnées supplémentaires.</p>}
-
-            {accountMode === 'register' && <button className="auth-vendor-link" type="button" onClick={() => resetAuthForm({ mode: 'register', type: accountType === 'client' ? 'vendeur' : 'client' })}>
-              {accountType === 'client' ? 'Vous êtes vendeur ? Accéder à l’inscription professionnelle' : 'Revenir à la création de compte client'}
-            </button>}
+            </>}
             </>}
 
             {confirmationEmail && !passwordRecoveryMode && <section className="auth-otp-step" aria-labelledby="otp-title">
               <span className="auth-otp-icon" aria-hidden="true"><FontAwesomeIcon icon={faEnvelope} /></span>
               <h3 id="otp-title">Vérifiez votre adresse e-mail</h3>
-              <p>Nous avons envoyé un code de vérification à 6 chiffres à <strong>{confirmationEmail}</strong>.</p>
-              <form className="account-form auth-form auth-otp-form" onSubmit={verifySignupCode}>
-                <label htmlFor="signup-otp">Code de vérification</label>
-                <input
-                  id="signup-otp"
-                  name="token"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  required
-                  value={confirmationCode}
-                  onChange={event => {
-                    setConfirmationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
-                    setConfirmationError('');
-                  }}
-                  placeholder="000000"
-                  aria-describedby={confirmationError ? 'signup-otp-error' : 'signup-otp-hint'}
-                  aria-invalid={Boolean(confirmationError)}
-                />
+              <p>{confirmationDeliveryFailed
+                ? <>L’envoi du code à <strong>{confirmationEmail}</strong> a échoué. Consultez le message ci-dessous, puis réessayez le renvoi.</>
+                : <>Un code de vérification à 6 chiffres a été demandé pour <strong>{confirmationEmail}</strong>.</>}</p>
+              <form className="account-form auth-form auth-otp-form" onSubmit={verifySignupCode} aria-busy={confirmationSubmitting}>
+                <label className="auth-otp-field-label" htmlFor="signup-otp">Code de vérification</label>
+                <div className={`auth-otp-cells${confirmationError ? ' has-error' : ''}`} onClick={() => confirmationCodeInputRef.current?.focus()}>
+                  <input
+                    ref={confirmationCodeInputRef}
+                    className="auth-otp-real-input"
+                    id="signup-otp"
+                    name="token"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                    value={confirmationCode}
+                    onChange={event => {
+                      setConfirmationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+                      setConfirmationError('');
+                    }}
+                    onPaste={event => {
+                      event.preventDefault();
+                      setConfirmationCode(event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6));
+                      setConfirmationError('');
+                    }}
+                    aria-label="Code de vérification à 6 chiffres"
+                    aria-describedby={confirmationError ? 'signup-otp-error' : 'signup-otp-hint'}
+                    aria-invalid={Boolean(confirmationError)}
+                  />
+                  <span className="auth-otp-cells-display" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <span className={`${confirmationCode[index] ? 'is-filled' : ''}${confirmationCode.length === index ? ' is-current' : ''}`} key={index}>{confirmationCode[index] || ''}</span>)}</span>
+                </div>
                 {confirmationError
                   ? <p className="auth-otp-error" id="signup-otp-error" role="alert">{confirmationError}</p>
                   : <p className="auth-otp-hint" id="signup-otp-hint">Le code peut expirer. Consultez aussi vos courriers indésirables.</p>}
+                {confirmationMessage && <p className="auth-otp-success" role="status">{confirmationMessage}</p>}
                 <button className="button button-primary auth-submit" type="submit" disabled={confirmationSubmitting || confirmationCode.length !== 6}>
                   {confirmationSubmitting ? 'Vérification…' : 'Vérifier mon adresse'}
                 </button>
               </form>
-              <button className="auth-otp-resend" type="button" onClick={resendConfirmationEmail} disabled={confirmationResending || confirmationSubmitting}>
-                {confirmationResending ? 'Envoi du nouveau code…' : 'Renvoyer le code'}
+              <button className="auth-otp-resend" type="button" onClick={resendConfirmationEmail} disabled={confirmationResending || confirmationSubmitting || confirmationResendCountdown > 0}>
+                {confirmationResending ? 'Envoi du nouveau code…' : confirmationResendCountdown > 0 ? `Renvoyer le code dans 0:${String(confirmationResendCountdown).padStart(2, '0')}` : 'Renvoyer le code'}
               </button>
               <button className="auth-vendor-link" type="button" onClick={() => resetAuthForm({ mode: 'login' })}>Retour à la connexion</button>
             </section>}
@@ -2981,6 +3420,7 @@ function App() {
     if (route.page === 'accueil' || !route.page) return HomePage();
     if (route.page === 'panier') return CartPage();
     if (route.page === 'compte') return AccountPage();
+    if (route.page === 'boutiques') return LocalShopsPage();
     if (route.page === 'enregistres') return SavedPage();
     if (route.page === 'notifications') return NotificationsPage();
     if (route.page === 'messages') return MessagesPage();
@@ -2990,19 +3430,29 @@ function App() {
   }
 
   const isAuthenticationPage = route.page === 'compte' && !profile;
+  const isNavItemActive = item => item.id === 'catalogue'
+    ? ['catalogue', 'categorie', 'recherche', 'boutique', 'boutiques'].includes(route.page)
+    : item.id === 'accueil'
+      ? route.page === 'accueil'
+      : route.page === item.id;
+  const avatarImage = profile?.profilePhoto || profile?.shopLogo;
+  const profileInitials = profile?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || '';
+  useEffect(() => { setProfileAvatarFailed(false); }, [avatarImage]);
 
   return <>
     <a className="skip-link" href="#main-content">Aller au contenu</a>
     {!isAuthenticationPage && <header className="app-header">
       <div className="header-main page-container">
         <div className="header-brand-group"><button className="menu-trigger" type="button" aria-label="Ouvrir le menu des catégories" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><FontAwesomeIcon icon={faBars} /></button><a className="brand logo-brand" href="#/" aria-label="SokoTN, accueil"><img className="brand-logo" src={logo} alt="SokoTN, boutique en ligne" /></a></div>
-        <SearchBox />
-        <a className="header-location" href="#/compte"><FontAwesomeIcon icon={faLocationDot} /><span>Livrer à<small>Goma</small></span></a>
-        <label className="currency-switch" title={`Taux SokoTN : 1 USD = ${USD_RATE.toLocaleString('fr-FR')} FC`}><FontAwesomeIcon icon={faCreditCard} /><select aria-label="Devise affichée" value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">FC</option><option value="USD">USD</option></select></label>
-        <button className="header-notifications" type="button" aria-label="Notifications" onClick={() => navigate('#/notifications')}><FontAwesomeIcon icon={faBell} /></button>
-        <button className="header-account" type="button" onClick={() => navigate('#/compte')}>{profile?.profilePhoto ? <img className="nav-profile-avatar" src={profile.profilePhoto} alt="" /> : <FontAwesomeIcon icon={faUser} />}<span>{profile ? profile.name.split(' ')[0] : 'Mon compte'}</span></button>
+        <div className="header-actions">
+          <button className="header-notifications" type="button" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} non lue${unreadNotificationCount === 1 ? '' : 's'}` : 'Notifications'} onClick={() => navigate('#/notifications')}><FontAwesomeIcon icon={faBell} />{unreadNotificationCount > 0 && <span className="header-notification-count">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}</button>
+          <button className="header-account" type="button" aria-label={profile ? `Mon compte, ${profile.name}` : 'Se connecter'} title={profile ? (profile.type === 'vendeur' ? profile.shopName || profile.name : profile.name) : 'Se connecter'} onClick={() => navigate('#/compte')}>
+            {avatarImage && !profileAvatarFailed ? <img className="header-avatar" src={avatarImage} alt="" onError={() => setProfileAvatarFailed(true)} /> : sessionLoading ? <span className="header-avatar-skeleton" aria-label="Chargement du profil" /> : profile ? <span className="header-avatar-fallback">{profileInitials || <FontAwesomeIcon icon={profile.type === 'vendeur' ? faStore : faUser} />}</span> : <FontAwesomeIcon icon={faUser} />}
+          </button>
+        </div>
       </div>
-      <nav className="desktop-nav page-container" aria-label="Navigation principale">{navItems.map(item => <a key={item.id} className={route.page === (item.id === 'accueil' ? 'accueil' : item.id) ? 'active' : ''} href={item.href}>{item.id === 'compte' && profile?.profilePhoto ? <img className="nav-profile-avatar" src={profile.profilePhoto} alt="" /> : <FontAwesomeIcon icon={item.icon} />}<span>{item.label}</span>{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}{item.id === 'compte' && profile && <small>{profile.type === 'vendeur' ? 'Vendeur' : 'Client'}</small>}</a>)}</nav>
+      {route.page !== 'compte' && <div className="header-search-row page-container"><SearchBox /><label className="currency-switch" title={`Taux SokoTN : 1 USD = ${USD_RATE.toLocaleString('fr-FR')} FC`}><FontAwesomeIcon icon={faCreditCard} /><select aria-label="Devise affichée" value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">FC</option><option value="USD">USD</option></select></label></div>}
+      <nav className="desktop-nav page-container" aria-label="Navigation principale">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'active' : ''} href={item.href}><FontAwesomeIcon icon={item.icon} /><span>{item.label}</span>{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="nav-count">{unreadMessageCount}</b>}</a>)}</nav>
     </header>}
 
     {!isAuthenticationPage && CategoryDrawer()}
@@ -3013,10 +3463,10 @@ function App() {
       <address className="footer-address"><strong>Notre adresse</strong><span>Mabanga Nord, Osso 2, 226</span><span>Rue Maman Gouverneur</span><span>Goma, RDC</span></address>
       <div className="footer-meta"><span>© 2026 SokoTN. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
     </div></footer>}
-    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={route.page === (item.id === 'accueil' ? 'accueil' : item.id) ? 'active' : ''} href={item.href}><span className="mobile-nav-icon">{item.id === 'compte' && profile?.profilePhoto ? <img className="nav-profile-avatar" src={profile.profilePhoto} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
+    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'active' : ''} href={item.href}><span className="mobile-nav-icon"><FontAwesomeIcon icon={item.icon} />{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="nav-count">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {SelectedProductDialog()}
-    {!isAuthenticationPage && BuyerAssistant()}
-    {storyViewer && <div className="story-viewer" role="dialog" aria-modal="true" aria-label={`Story de ${storyViewer.shopName}`}><div className="story-viewer-card"><div className="story-progress">{storyQueue.map((item, index) => <span className={index < activeStoryIndex ? 'done' : index === activeStoryIndex ? 'current' : ''} key={item.id}><i /></span>)}</div><header className="story-profile"><img src={imageSource(storyViewer.profilePhoto || storyViewer.image || categoryImages.services, 100)} alt="" /><strong>{storyViewer.shopName}</strong><button className="icon-button story-viewer-close" type="button" aria-label="Fermer la story" onClick={() => setStoryViewer(null)}><FontAwesomeIcon icon={faXmark} /></button></header><img className="story-photo" src={imageSource(storyViewer.image || categoryImages.services, 900)} alt={storyViewer.text || `Story de ${storyViewer.shopName}`} /><button className="story-next-zone" type="button" aria-label="Story suivante" onClick={() => moveStory(1)} /><div className="story-actions"><p>{storyViewer.text}</p><button className="button button-primary" type="button" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) addToCart(item); }}>Ajouter au panier</button><button className="button button-outline favorite-button" type="button" aria-label="Ajouter aux favoris" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) toggleSaved(item); }}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = storyViewer.shopId; const story = storyViewer; setStoryViewer(null); openConversation(shopId, story); }}><FontAwesomeIcon icon={faCommentDots} /> Envoyer un message à la boutique</button></div></div></div>}
+    {!isAuthenticationPage && !['compte', 'messages', 'boutique'].includes(route.page) && BuyerAssistant()}
+    {storyViewer && <div className="story-viewer" role="dialog" aria-modal="true" aria-label={`Story de ${storyViewer.shopName}`} onTouchStart={event => { storyTouchStartX.current = event.changedTouches[0].clientX; setStoryPaused(true); }} onTouchEnd={event => { const startX = storyTouchStartX.current; storyTouchStartX.current = null; setStoryPaused(false); if (startX !== null && Math.abs(event.changedTouches[0].clientX - startX) > 55) moveStory(event.changedTouches[0].clientX < startX ? 1 : -1); }}><div className="story-viewer-card"><div className={`story-progress${storyPaused ? ' paused' : ''}`}>{storyQueue.map((item, index) => <span className={index < activeStoryIndex ? 'done' : index === activeStoryIndex ? 'current' : ''} key={item.id}><i /></span>)}</div><header className="story-profile"><img src={imageSource(storyViewer.profilePhoto || storyViewer.image || categoryImages.services, 100)} alt="" /><strong>{storyViewer.shopName}</strong><button className="icon-button story-viewer-close" type="button" aria-label="Fermer la story" onClick={() => { setStoryViewer(null); setStoryPaused(false); }}><FontAwesomeIcon icon={faXmark} /></button></header><img className="story-photo" src={imageSource(storyViewer.image || categoryImages.services, 900)} alt={storyViewer.text || `Story de ${storyViewer.shopName}`} /><button className="story-prev-zone" type="button" aria-label="Story précédente" onClick={() => moveStory(-1)} /><button className="story-next-zone" type="button" aria-label="Story suivante" onClick={() => moveStory(1)} /><div className="story-actions"><p>{storyViewer.text}</p><button className="button button-primary" type="button" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) addToCart(item); }}>Ajouter au panier</button><button className="button button-outline favorite-button" type="button" aria-label="Ajouter aux favoris" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) toggleSaved(item); }}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = storyViewer.shopId; const story = storyViewer; setStoryViewer(null); openConversation(shopId, story); }}><FontAwesomeIcon icon={faCommentDots} /> Envoyer un message à la boutique</button></div></div></div>}
     {splashPhase !== 'hidden' && <div className={`startup-splash ${splashPhase === 'closing' ? 'is-closing' : ''}`} role="status" aria-label="Ouverture de SokoTN"><div className="splash-orbit splash-orbit-one" /><div className="splash-orbit splash-orbit-two" /><img className="splash-logo" src={splashLogo} alt="SokoTN Online Shop" /><span className="splash-caption">LE MARCHÉ LOCAL</span><span className="splash-progress" /></div>}
     {notice && <div className="toast-message" role="status">{notice}</div>}
   </>;
