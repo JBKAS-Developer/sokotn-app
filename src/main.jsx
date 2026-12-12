@@ -23,6 +23,7 @@ import {
   faEye,
   faEyeSlash,
   faEnvelope,
+  faGear,
   faLock,
   faHouse,
   faLocationDot,
@@ -591,6 +592,11 @@ function App() {
   const [saved, setSaved] = useState([]);
   const [profile, setProfile] = useState(null);
   const [accountView, setAccountView] = useState('home');
+  const [profileReturnView, setProfileReturnView] = useState('home');
+  const [sellerView, setSellerView] = useState('overview');
+  const [sellerMenuOpen, setSellerMenuOpen] = useState(false);
+  const [pushPermissionBusy, setPushPermissionBusy] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [profilePhotoPreview, setProfilePhotoPreview] = useState('');
   const [sessionLoading, setSessionLoading] = useState(Boolean(supabase));
   const [accountSubmitting, setAccountSubmitting] = useState(false);
@@ -1132,8 +1138,18 @@ function App() {
   }, [bulkMenuOpen]);
   useEffect(() => {
     setAccountView('home');
+    setSellerView('overview');
+    setSellerMenuOpen(false);
     setProfilePhotoPreview('');
   }, [profile?.id]);
+  useEffect(() => {
+    if (!sellerMenuOpen) return undefined;
+    const closeSellerMenu = event => {
+      if (event.type === 'keydown' && event.key === 'Escape') setSellerMenuOpen(false);
+    };
+    document.addEventListener('keydown', closeSellerMenu);
+    return () => document.removeEventListener('keydown', closeSellerMenu);
+  }, [sellerMenuOpen]);
   useEffect(() => {
     const timer = window.setInterval(() => setSlideIndex(index => (index + 1) % 3), 5200);
     return () => window.clearInterval(timer);
@@ -2345,7 +2361,10 @@ function App() {
             ))}
           </div>
           <button className="drawer-profile-action" type="button" aria-label={profile?.type === 'vendeur' ? `Gérer la boutique ${profile.shopName || ''}` : profile ? `Ouvrir le profil de ${drawerProfileName}` : 'Ouvrir la page de connexion'} onClick={() => {
-            if (profile?.type === 'vendeur') setAccountView('seller');
+            if (profile?.type === 'vendeur') {
+              setSellerView('overview');
+              setAccountView('seller');
+            }
             navigate('#/compte');
           }}>
             <span className="drawer-profile-avatar">{drawerProfileImage ? <img src={drawerProfileImage} alt="" /> : profile ? drawerProfileInitials : <FontAwesomeIcon icon={faUser} />}</span>
@@ -2373,7 +2392,7 @@ function App() {
         <div className="page-container home-content home-feed">
           {catalogStatus === 'unconfigured' && <p className="catalog-demo-banner" role="status">Les offres du marché ne sont pas disponibles pour le moment.</p>}
           <section className="stories-section" aria-label="Stories des boutiques">
-            <div className="stories-heading"><div><h2>Stories des boutiques</h2><span>Nouveautés à Goma</span></div>{profile?.type === 'vendeur' && <button className="stories-manage-link" type="button" onClick={() => { setAccountView('seller'); navigate('#/compte'); }}>Gérer mes stories<FontAwesomeIcon icon={faArrowRight} /></button>}</div>
+            <div className="stories-heading"><div><h2>Stories des boutiques</h2><span>Nouveautés à Goma</span></div>{profile?.type === 'vendeur' && <button className="stories-manage-link" type="button" onClick={() => { setSellerView('stories'); setAccountView('seller'); navigate('#/compte'); }}>Gérer mes stories<FontAwesomeIcon icon={faArrowRight} /></button>}</div>
             <div className="stories-row" role="list">
               {profile?.type === 'vendeur' && <button className="story-card story-create-card" type="button" role="listitem" onClick={() => setStoryComposerOpen(true)} aria-label="Ajouter une story pour ma boutique">
                 <span className="story-create-preview"><span className="story-create-icon"><FontAwesomeIcon icon={faPlus} /></span><strong>Ajouter</strong><small>Votre story</small></span>
@@ -2912,35 +2931,35 @@ function App() {
       returns: 'Demandes de retour',
       coupons: 'Codes de réduction',
       profile: 'Informations personnelles',
+      shop: 'Boutique & livraison',
       addresses: 'Mon carnet d’adresses',
       wallets: 'Coordonnées Mobile Money',
+      settings: 'Paramètres',
       notifications: 'Notifications',
       currency: 'Devise principale',
       support: 'Aide & Service client',
       seller: 'Gérer ma boutique'
     };
-    const defaultNotificationPreferences = { email: true, sms: false, whatsapp: false };
+    const sellerNavigation = [
+      { id: 'overview', label: 'Tableau de bord' },
+      { id: 'products', label: 'Produits' },
+      { id: 'inventory', label: 'Stock' },
+      { id: 'orders', label: 'Commandes' },
+      { id: 'stories', label: 'Stories' },
+      { id: 'coupons', label: 'Promotions' },
+      { id: 'finance', label: 'Portefeuille & retraits' },
+      { id: 'returns', label: 'Retours & litiges' },
+      { id: 'shop', label: 'Boutique & livraison' },
+      { id: 'kyc', label: 'KYC' }
+    ];
+    const sellerViewTitle = sellerNavigation.find(item => item.id === sellerView)?.label || 'Tableau de bord';
+    const defaultNotificationPreferences = { email: true, push: false, sms: false, whatsapp: false };
     const notificationPreferences = profile
       ? { ...defaultNotificationPreferences, ...(notificationPreferenceMap[profile.id] || {}) }
       : defaultNotificationPreferences;
-    const accountMenuGroups = [
-      { title: 'Mon activité', items: [
-        { id: 'orders', title: 'Mes commandes & achats', description: 'Suivre vos achats et livraisons', icon: faShoppingCart },
-        { id: 'favorites', title: 'Mes favoris', description: 'Retrouver les articles enregistrés', icon: faBookmark },
-        { id: 'returns', title: 'Demandes de retour', description: 'Consulter le suivi après-vente', icon: faRotateLeft },
-        { id: 'coupons', title: 'Codes de réduction', description: 'Offres actives des boutiques', icon: faTag }
-      ] },
-      { title: 'Gérer mon compte', items: [
-        { id: 'profile', title: 'Informations personnelles', description: 'Nom, téléphone et photo', icon: faUser },
-        { id: 'addresses', title: 'Mon carnet d’adresses', description: 'Adresses de livraison enregistrées', icon: faLocationDot },
-        { id: 'wallets', title: 'Coordonnées Mobile Money', description: 'Airtel Money, M-Pesa, Orange Money', icon: faCreditCard }
-      ] },
-      { title: 'Préférences & Support', items: [
-        { id: 'notifications', title: 'Notifications', description: 'Choisir comment être informé', icon: faBell },
-        { id: 'currency', title: 'Devise principale', description: 'Franc congolais ou dollar US', icon: faCreditCard },
-        { id: 'support', title: 'Aide & Service client', description: 'Obtenir de l’aide sur SokoTN', icon: faCircleQuestion }
-      ] }
-    ];
+    notificationPreferences.push = Boolean(notificationPreferences.push)
+      && 'Notification' in window
+      && Notification.permission === 'granted';
     const setNotificationPreference = (channel, enabled) => {
       if (!profile) return;
       setNotificationPreferenceMap(current => ({
@@ -2948,56 +2967,145 @@ function App() {
         [profile.id]: { ...defaultNotificationPreferences, ...(current[profile.id] || {}), [channel]: enabled }
       }));
     };
+    const setPushNotifications = async enabled => {
+      if (!enabled) {
+        setNotificationPreference('push', false);
+        return;
+      }
+      if (!('Notification' in window)) {
+        setNotice('Les notifications du navigateur ne sont pas disponibles sur cet appareil.');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        setNotice('Les notifications sont bloquées dans les réglages de votre navigateur.');
+        return;
+      }
+      setPushPermissionBusy(true);
+      try {
+        const permission = Notification.permission === 'granted'
+          ? 'granted'
+          : await Notification.requestPermission();
+        if (permission !== 'granted') {
+          setNotificationPreference('push', false);
+          setNotice('Autorisez les notifications dans votre navigateur pour activer cette préférence.');
+          return;
+        }
+        setNotificationPreference('push', true);
+        setNotice('Préférence de notification du navigateur activée.');
+      } catch (error) {
+        console.error('Impossible de demander l’autorisation des notifications.', error);
+        setNotice('Impossible d’activer les notifications du navigateur.');
+      } finally {
+        setPushPermissionBusy(false);
+      }
+    };
+    const submitPasswordChange = async event => {
+      event.preventDefault();
+      const formElement = event.currentTarget;
+      const form = new FormData(formElement);
+      const password = String(form.get('newPassword') || '');
+      const confirmation = String(form.get('confirmPassword') || '');
+      if (password.length < 8 || password !== confirmation) {
+        setNotice(password.length < 8 ? 'Le nouveau mot de passe doit contenir au moins 8 caractères.' : 'Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+      if (!supabase) {
+        setNotice('Connectez-vous pour modifier votre mot de passe.');
+        return;
+      }
+      setSettingsSaving(true);
+      try {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        formElement.reset();
+        setNotice('Mot de passe modifié avec succès.');
+      } catch (error) {
+        console.error('Impossible de modifier le mot de passe.', error);
+        setNotice(error.message || 'La modification du mot de passe a échoué.');
+      } finally {
+        setSettingsSaving(false);
+      }
+    };
     if (!profile && sessionLoading) return <div className="page-container content-page account-page profile-loading" role="status" aria-label="Chargement du profil"><span className="visually-hidden">Chargement de votre profil…</span><div className="profile-skeleton-card" aria-hidden="true"><i /><div><b /><span /><span /></div><em /><em /></div><div className="profile-skeleton-section" aria-hidden="true"><b /><span /><span /><span /></div></div>;
     if (profile) return <div className="page-container content-page account-page">
       {accountView === 'home' && <>
-        <div className="account-page-heading"><p className="eyebrow">Espace personnel</p><h1>Mon compte</h1></div>
+        <div className="account-page-heading"><div><p className="eyebrow">Espace personnel</p><h1>Mon compte</h1></div><button className="account-settings-action" type="button" onClick={() => setAccountView('settings')}><FontAwesomeIcon icon={faGear} />Paramètres</button></div>
         <section className="account-profile-hero">
           <div className="account-profile-avatar">{(profile.profilePhoto || profile.shopLogo) && !profileAvatarFailed ? <img src={profile.profilePhoto || profile.shopLogo} alt="" onError={() => setProfileAvatarFailed(true)} /> : <span>{profile.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || <FontAwesomeIcon icon={faUser} />}</span>}</div>
           <div className="account-profile-copy"><h2>{profile.name}</h2><p>{[profile.email, profile.phone].filter(Boolean).join(' · ')}</p><span className="account-role-badge">{profile.type === 'vendeur' ? 'Compte vendeur' : 'Compte client'}</span></div>
-          <button className="account-profile-edit" type="button" aria-label="Modifier les informations personnelles" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}><FontAwesomeIcon icon={faPen} /></button>
+          <button className="account-profile-edit" type="button" aria-label="Modifier les informations personnelles" onClick={() => { setProfileSyncStatus('idle'); setProfileReturnView('home'); setAccountView('profile'); }}><FontAwesomeIcon icon={faPen} /></button>
         </section>
-        {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="auth-confirmation google-phone-reminder" role="status"><p>Votre compte Google ne contient pas encore de numéro de téléphone. Ajoutez-en un pour faciliter vos commandes et livraisons.</p><button type="button" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}>Ajouter mon numéro</button></div>}
-        <section className={`seller-activity-card${profile.type === 'vendeur' ? ' is-seller' : ''}`}>
+        {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="auth-confirmation google-phone-reminder" role="status"><p>Votre compte Google ne contient pas encore de numéro de téléphone. Ajoutez-en un pour faciliter vos commandes et livraisons.</p><button type="button" onClick={() => { setProfileSyncStatus('idle'); setProfileReturnView('home'); setAccountView('profile'); }}>Ajouter mon numéro</button></div>}
+        <nav className="account-home-shortcuts" aria-label="Raccourcis du compte">
+          <button type="button" onClick={() => setAccountView('orders')}><FontAwesomeIcon icon={faShoppingCart} /><span>Mes commandes</span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>
+          <button type="button" onClick={() => setAccountView('favorites')}><FontAwesomeIcon icon={faBookmark} /><span>Mes favoris</span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>
+          <button type="button" onClick={() => setAccountView('addresses')}><FontAwesomeIcon icon={faLocationDot} /><span>Mes adresses</span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>
+          {profile.type === 'vendeur' && <button type="button" onClick={() => { setSellerView('overview'); setAccountView('seller'); }}><FontAwesomeIcon icon={faStore} /><span>Gérer ma boutique</span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>}
+        </nav>
+        {profile.type === 'vendeur' && <section className="seller-activity-card is-seller">
           <span className="seller-activity-mark">{profile.shopLogo ? <img src={profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
-          <div><p className="eyebrow">{profile.type === 'vendeur' ? 'Espace vendeur' : 'Développez votre activité'}</p><h2>{profile.type === 'vendeur' ? profile.shopName || 'Votre boutique SokoTN' : 'Vous vendez sur Soko TN ?'}</h2><p>{profile.type === 'vendeur' ? 'Accédez à vos produits, commandes, stories et réglages de boutique.' : 'Présentez vos produits et gérez vos commandes depuis votre espace vendeur.'}</p></div>
-          <div className="seller-activity-actions"><button className="button button-primary" type="button" onClick={() => {
-            if (profile.type === 'vendeur') setAccountView('seller');
-            else { setProfile(null); resetAuthForm({ mode: 'register', type: 'vendeur' }); }
-          }}>{profile.type === 'vendeur' ? 'Gérer ma boutique' : 'Créer ma boutique'}<FontAwesomeIcon icon={faArrowRight} /></button>
-          {profile.type === 'vendeur' && <button className="button button-outline" type="button" onClick={() => openStore(profile.shopId)}>Voir ma vitrine</button>}</div>
-        </section>
-        {accountMenuGroups.map(group => <section className="account-menu-section" key={group.title}><h2>{group.title}</h2><div className="account-menu-card">{group.items.map(item => <button className="account-menu-row" type="button" key={item.id} onClick={() => { setProfileSyncStatus('idle'); setProfilePhotoPreview(''); setAccountView(item.id); }}><span className="account-menu-icon"><FontAwesomeIcon icon={item.icon} /></span><span className="account-menu-copy"><strong>{item.title}</strong><small>{item.description}</small></span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>)}</div></section>)}
-        <footer className="account-page-footer"><button className="account-logout-button" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} />Se déconnecter</button><small>SokoTN · Version 1.0.0</small></footer>
+          <div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Votre boutique SokoTN'}</h2><p>Accédez à vos produits, commandes, stories et réglages de boutique.</p></div>
+          <div className="seller-activity-actions"><button className="button button-primary" type="button" onClick={() => { setSellerView('overview'); setAccountView('seller'); }}>Gérer ma boutique<FontAwesomeIcon icon={faArrowRight} /></button><button className="button button-outline" type="button" onClick={() => openStore(profile.shopId)}>Voir ma vitrine</button></div>
+        </section>}
+        <footer className="account-page-footer"><small>SokoTN · Version 1.0.0</small><button className="account-settings-action" type="button" onClick={() => setAccountView('settings')}><FontAwesomeIcon icon={faGear} />Paramètres du compte</button></footer>
       </>}
-      {accountView !== 'home' && <header className="account-subview-header"><button className="account-back-button" type="button" onClick={() => setAccountView('home')}><FontAwesomeIcon icon={faArrowLeft} /> Retour</button><div><p className="eyebrow">Mon compte</p><h1>{viewTitles[accountView] || 'Mon compte'}</h1></div></header>}
-      {accountView === 'profile' && <form className="profile-edit-form" onSubmit={async event => {
+      {accountView !== 'home' && accountView !== 'seller' && <header className="account-subview-header"><button className="account-back-button" type="button" onClick={() => {
+        if (accountView === 'shop') setAccountView('seller');
+        else if (accountView === 'profile') setAccountView(profileReturnView);
+        else setAccountView('home');
+      }}><FontAwesomeIcon icon={faArrowLeft} />{accountView === 'shop' ? 'Retour à la boutique' : accountView === 'profile' ? 'Retour' : 'Retour au compte'}</button><div><p className="eyebrow">{accountView === 'shop' ? 'Espace vendeur' : accountView === 'settings' ? 'Préférences du compte' : 'Mon compte'}</p><h1>{viewTitles[accountView] || 'Mon compte'}</h1></div></header>}
+      {accountView === 'settings' && <div className="account-settings-grid">
+        <section className="account-preferences-card">
+          <p className="eyebrow">Mon compte</p><h2>Profil & coordonnées</h2>
+          <button className="account-settings-row" type="button" onClick={() => { setProfileSyncStatus('idle'); setProfileReturnView('settings'); setAccountView('profile'); }}><span><strong>Informations personnelles</strong><small>Nom, téléphone, adresse et e-mail</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
+          <button className="account-settings-row" type="button" onClick={() => setAccountView('addresses')}><span><strong>Adresses de livraison</strong><small>Gérer vos lieux de livraison</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
+          {profile.type === 'vendeur' && <button className="account-settings-row" type="button" onClick={() => setAccountView('shop')}><span><strong>Boutique & livraison</strong><small>Coordonnées et préférences de la boutique</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
+        </section>
+        <section className="account-preferences-card">
+          <p className="eyebrow">Notifications</p><h2>Choisissez comment être informé</h2>
+          <div className="account-preference-list">
+            {[['email', 'E-mail', faEnvelope], ['push', 'Notifications push', faBell], ['sms', 'SMS', faPhone], ['whatsapp', 'WhatsApp', faCommentDots]].map(([channel, label, icon]) => <label className="account-preference-row" key={channel}><span className="account-preference-icon"><FontAwesomeIcon icon={icon} /></span><span>{label}</span><input type="checkbox" role="switch" aria-label={`${label}${channel === 'push' && pushPermissionBusy ? ' (activation en cours)' : ''}`} checked={Boolean(notificationPreferences[channel])} disabled={channel === 'push' && (pushPermissionBusy || !('Notification' in window))} onChange={event => channel === 'push' ? void setPushNotifications(event.target.checked) : setNotificationPreference(channel, event.target.checked)} /><span className="account-switch" aria-hidden="true" /></label>)}
+          </div>
+          <small className="account-local-note">Les préférences sont enregistrées sur cet appareil. Le push en arrière-plan nécessite encore un service d’envoi côté serveur.</small>
+        </section>
+        <section className="account-preferences-card account-currency-card">
+          <p className="eyebrow">Affichage</p><h2>Devise principale</h2><label>Afficher les prix en<select value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">Franc congolais (FC)</option><option value="USD">Dollar américain ($)</option></select></label><p className="account-local-note">Taux indicatif SokoTN : 1 USD = {USD_RATE.toLocaleString('fr-FR')} FC. Les commandes restent calculées en FC.</p>
+        </section>
+        <section className="account-preferences-card account-security-card">
+          <p className="eyebrow">Sécurité</p><h2>Modifier le mot de passe</h2>
+          <form onSubmit={submitPasswordChange}><div className="profile-form-grid"><PasswordField id="settings-new-password" className="profile-password-field" label="Nouveau mot de passe" name="newPassword" minLength="8" autoComplete="new-password" placeholder="8 caractères minimum" /><PasswordField id="settings-confirm-password" className="profile-password-field" label="Confirmer le mot de passe" name="confirmPassword" minLength="8" autoComplete="new-password" placeholder="Répéter le mot de passe" /></div><button className="button button-primary" type="submit" disabled={settingsSaving}>{settingsSaving ? 'Enregistrement…' : 'Mettre à jour le mot de passe'}</button></form>
+        </section>
+        {profile.type === 'vendeur' && <section className="account-preferences-card account-kyc-settings">
+          <p className="eyebrow">Vérification vendeur</p><h2>KYC de la boutique</h2><p>{certification === 'certified' ? 'Votre boutique est certifiée.' : certification === 'review' ? 'Votre dossier est en cours d’examen.' : certification === 'rejected' ? 'Votre dossier nécessite des corrections.' : 'Complétez la vérification pour demander la certification de votre boutique.'}</p>
+          <button className="account-settings-row" type="button" onClick={() => { setSellerView('kyc'); setAccountView('seller'); }}><span><strong>{certification === 'review' ? 'Suivre la demande' : 'Ouvrir le dossier KYC'}</strong><small>{certification === 'certified' ? 'Statut : certifiée' : certification === 'review' ? 'Statut : en examen' : 'Soumettre ou corriger les justificatifs'}</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
+        </section>}
+        <section className="account-preferences-card account-help-settings">
+          <p className="eyebrow">Aide & légal</p><h2>Besoin d’accompagnement ?</h2><p>Consultez l’assistance pour vos commandes, votre compte ou vos préférences de confidentialité.</p><button className="button button-outline" type="button" onClick={() => setAccountView('support')}>Aide & service client<FontAwesomeIcon icon={faArrowRight} /></button>
+        </section>
+        <footer className="account-settings-footer"><button className="account-logout-button" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} />Se déconnecter</button><small>Vous pourrez vous reconnecter à tout moment.</small></footer>
+      </div>}
+      {(accountView === 'profile' || accountView === 'shop') && <form className="profile-edit-form" onSubmit={async event => {
         event.preventDefault();
+        const editingShop = accountView === 'shop';
         const form = new FormData(event.currentTarget);
-        const newPassword = String(form.get('newPassword') || '');
-        const confirmPassword = String(form.get('confirmPassword') || '');
-        const phoneInput = String(form.get('phone') || '').trim();
+        const phoneInput = editingShop ? profile.phone || '' : String(form.get('phone') || '').trim();
         const normalizedPhone = normalizeDrcPhone(phoneInput);
-        const shopPhoneInput = String(form.get('shopPhone') || '').trim();
+        const shopPhoneInput = editingShop ? String(form.get('shopPhone') || '').trim() : profile.shopPhone || '';
         const normalizedShopPhone = normalizeDrcPhone(shopPhoneInput);
-        if (phoneInput && !normalizedPhone) {
+        if (!editingShop && phoneInput && !normalizedPhone) {
           setNotice('Entrez un numéro valide, par exemple +243 812 345 678 ou 0812 345 678.');
           return;
         }
-        if (profile.type === 'vendeur' && !normalizedPhone) {
+        if (!editingShop && profile.type === 'vendeur' && !normalizedPhone) {
           setNotice('Un numéro de téléphone valide est obligatoire pour un compte vendeur.');
           return;
         }
-        if (shopPhoneInput && !normalizedShopPhone) {
+        if (editingShop && shopPhoneInput && !normalizedShopPhone) {
           setNotice('Entrez un numéro valide pour la boutique, par exemple +243 812 345 678.');
           return;
         }
-        if (profile.type === 'vendeur' && !normalizedShopPhone) {
+        if (editingShop && profile.type === 'vendeur' && !normalizedShopPhone) {
           setNotice('Un numéro de téléphone valide est obligatoire pour la boutique.');
-          return;
-        }
-        if (newPassword && (newPassword.length < 8 || newPassword !== confirmPassword)) {
-          setNotice(newPassword.length < 8 ? 'Le nouveau mot de passe doit contenir au moins 8 caractères.' : 'Les deux mots de passe ne correspondent pas.');
           return;
         }
         if (!supabase) {
@@ -3005,20 +3113,19 @@ function App() {
           return;
         }
         try {
-          if (newPassword) {
-            const { error } = await supabase.auth.updateUser({ password: newPassword });
-            if (error) throw error;
-          }
-          const photoFile = form.get('profilePhoto');
+          const photoFile = editingShop ? null : form.get('profilePhoto');
           const profilePhoto = await readStoryPhoto(photoFile);
-          const shopLogoFile = form.get('shopLogo');
+          const shopLogoFile = editingShop ? form.get('shopLogo') : null;
           const shopLogo = await readStoryPhoto(shopLogoFile);
           const nextProfile = {
             ...profile,
-            name: String(form.get('name') || '').trim(),
-            phone: normalizedPhone,
-            homeAddress: String(form.get('homeAddress') || '').trim(),
-            ...(profile.type === 'vendeur' ? {
+            ...(!editingShop ? {
+              name: String(form.get('name') || '').trim(),
+              phone: normalizedPhone,
+              homeAddress: String(form.get('homeAddress') || '').trim(),
+              ...(profilePhoto ? { profilePhoto } : {})
+            } : {}),
+            ...(editingShop && profile.type === 'vendeur' ? {
               shopName: String(form.get('shopName') || '').trim(),
               shopPhone: normalizedShopPhone,
               shopAddress: String(form.get('shopAddress') || '').trim(),
@@ -3042,19 +3149,18 @@ function App() {
                 policy: String(form.get('shopAIPrivacy') || '').trim()
               }
             } : {}),
-            ...(profilePhoto ? { profilePhoto } : {})
           };
           profileSaveRequested.current = true;
           setProfileSyncStatus('saving');
           setProfile(nextProfile);
-          setNotice(newPassword ? 'Mot de passe modifié. Enregistrement du profil en cours…' : 'Enregistrement du profil en cours…');
+          setNotice('Enregistrement des modifications…');
         } catch (error) {
-          console.error('Impossible de modifier le profil ou le mot de passe.', error);
+          console.error('Impossible de modifier le profil ou la boutique.', error);
           setNotice(error.message || 'Les modifications du profil ont échoué.');
         }
       }}>
         <div className="profile-edit-intro">
-          <label className="profile-camera-picker" aria-label="Changer la photo de profil">
+          {accountView !== 'shop' && <label className="profile-camera-picker" aria-label="Changer la photo de profil">
             <span className="profile-edit-avatar">{profilePhotoPreview || (profile.profilePhoto && !profileAvatarFailed) ? <img src={profilePhotoPreview || profile.profilePhoto} alt="" /> : profile.shopLogo && !profileAvatarFailed ? <img src={profile.shopLogo} alt="" /> : <span>{profile.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || <FontAwesomeIcon icon={faUser} />}</span>}</span>
             <span className="profile-camera-icon"><FontAwesomeIcon icon={faCamera} /></span>
             <input name="profilePhoto" type="file" accept="image/*" onChange={event => {
@@ -3062,16 +3168,18 @@ function App() {
               if (!file) { setProfilePhotoPreview(''); return; }
               readStoryPhoto(file).then(setProfilePhotoPreview).catch(error => setNotice(error.message));
             }} />
-          </label>
-          <div><p className="eyebrow">Mon profil</p><h2>Informations personnelles</h2><p>Modifiez rapidement vos coordonnées et votre photo.</p></div>
+          </label>}
+          <div><p className="eyebrow">{accountView === 'shop' ? 'Espace vendeur' : 'Mon profil'}</p><h2>{accountView === 'shop' ? 'Boutique & livraison' : 'Informations personnelles'}</h2><p>{accountView === 'shop' ? 'Mettez à jour les informations visibles sur votre vitrine.' : 'Modifiez vos coordonnées et votre photo.'}</p></div>
         </div>
         <div className="profile-form-grid">
-          <label>Nom complet<input name="name" required defaultValue={profile.name} autoComplete="name" /></label>
-          <label><span className="auth-field-label"><FontAwesomeIcon icon={faPhone} aria-hidden="true" />Téléphone</span><input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" required={profile.type === 'vendeur'} placeholder="+243…" /><small>Ex. +243 812 345 678 ou 0812 345 678</small></label>
-          <label>Adresse e-mail<input value={profile.email || ''} readOnly /></label>
-          <label>Ville<input value={profile.shopLocation || 'Goma'} readOnly /></label>
-          <label className="profile-address-field">Adresse de domicile<input name="homeAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère · Goma" /></label>
-          {profile.type === 'vendeur' && <>
+          {accountView === 'profile' && <>
+            <label>Nom complet<input name="name" required defaultValue={profile.name} autoComplete="name" /></label>
+            <label><span className="auth-field-label"><FontAwesomeIcon icon={faPhone} aria-hidden="true" />Téléphone</span><input name="phone" type="tel" defaultValue={profile.phone || ''} autoComplete="tel" required={profile.type === 'vendeur'} placeholder="+243…" /><small>Ex. +243 812 345 678 ou 0812 345 678</small></label>
+            <label>Adresse e-mail<input value={profile.email || ''} readOnly /></label>
+            <label>Ville<input value={profile.shopLocation || 'Goma'} readOnly /></label>
+            <label className="profile-address-field">Adresse de domicile<input name="homeAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère · Goma" /></label>
+          </>}
+          {accountView === 'shop' && profile.type === 'vendeur' && <>
             <label>Nom de la boutique<input name="shopName" required defaultValue={profile.shopName || ''} /></label>
             <label>Téléphone de la boutique<input name="shopPhone" type="tel" defaultValue={profile.shopPhone || ''} required /></label>
             <label>Adresse de la boutique<input name="shopAddress" defaultValue={profile.shopAddress || ''} placeholder="Adresse et repère à Goma" /></label>
@@ -3088,26 +3196,36 @@ function App() {
             </div></details>
           </>}
         </div>
-        <details className="password-edit"><summary>Changer mon mot de passe</summary><div className="profile-form-grid"><PasswordField id="profile-new-password" className="profile-password-field" label="Nouveau mot de passe" name="newPassword" minLength="8" autoComplete="new-password" placeholder="8 caractères minimum" /><PasswordField id="profile-confirm-password" className="profile-password-field" label="Confirmer le mot de passe" name="confirmPassword" minLength="8" autoComplete="new-password" placeholder="Répéter le mot de passe" /></div><small>Choisissez un mot de passe unique d’au moins 8 caractères.</small></details>
         <p className={`profile-save-status ${profileSyncStatus}`} role="status" aria-live="polite">{profileSyncStatus === 'saving' ? 'Enregistrement de vos informations…' : profileSyncStatus === 'error' ? 'Échec de l’enregistrement. Corrigez les champs ou réessayez.' : profileSyncStatus === 'saved' ? 'Modifications enregistrées.' : ''}</p>
-        <div className="profile-form-actions"><button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setAccountView('home')}>Annuler</button></div>
+        <div className="profile-form-actions"><button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>Enregistrer les modifications</button><button className="button button-outline" type="button" onClick={() => setAccountView(accountView === 'shop' ? 'seller' : profileReturnView)}>Annuler</button></div>
       </form>}
       {profile.type === 'vendeur' && accountView === 'seller' && <section className="seller-dashboard">
-        <div className="section-heading"><div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2></div></div><p className="page-intro">{profile.shopLocation} · {profile.shopPhone}</p><p className="page-intro">Gérez vos produits, vos stories et les informations de votre boutique.</p>
-        <nav className="seller-portal-nav" aria-label="Sections vendeur">{[['seller-overview','Tableau de bord'],['seller-finance','Portefeuille & retraits'],['seller-statistics','Statistiques'],['seller-products','Produits'],['seller-inventory','Stock'],['seller-stories','Stories'],['seller-orders','Commandes'],['seller-returns','Retours & litiges'],['seller-coupons','Promotions'],['seller-inbox','Messagerie'],['seller-reviews','Avis'],['seller-security','KYC & sécurité']].map(([id,label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{label}</button>)}<button type="button" onClick={() => { setAccountView('profile'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Boutique & livraison</button></nav>
-        <section className="seller-portal-overview" id="seller-overview"><div><small>Produits</small><strong>{sellerProducts.length}</strong></div><div><small>Commandes boutique</small><strong>{sellerOrders.length}</strong></div><div><small>Stock faible</small><strong>{sellerProducts.filter(item => Number(item.stock) < 5).length}</strong></div><div><small>Ventes payées</small><strong>{money(paidSellerSales)}</strong></div><div><small>Vues produits</small><strong>{sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)}</strong></div><div><small>Vues stories</small><strong>{stories.filter(story => story.shopId === profile.shopId).reduce((sum,story) => sum + Number(story.views || 0),0)}</strong></div></section>
-        <section className="seller-operation-notice" id="seller-statistics"><div><p className="eyebrow">Statistiques & rapports</p><h3>Activité de la boutique</h3><p>{sellerOrders.filter(order => order.status === 'delivered').length} commande(s) livrée(s) · {sellerProducts.reduce((sum,item) => sum + Number(item.stock || 0),0)} unité(s) en stock · {sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)} vues produit(s).</p></div></section>
-        <section className="certification-card" id="seller-security"><div><span className="eyebrow">Certification SokoTN</span><strong>{certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Demande en cours d’examen' : 'Boutique non certifiée'}</strong><small>Les justificatifs sont envoyés dans un espace privé pour examen.</small></div><span className="certification-indicator"><FontAwesomeIcon icon={faCircleCheck} /></span><form onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}><label>Numéro d’enregistrement<input name="businessId" required defaultValue={profile.shopBusinessId || ''} placeholder="Numéro ou référence officielle" /></label><KycUploads /><button className="button button-outline" type="submit" disabled={certification === 'review' || certification === 'certified'}>{certification === 'none' ? 'Envoyer les justificatifs' : certification === 'review' ? 'Examen en cours' : 'Certification validée'}</button></form></section>
+        <header className="seller-hub-header">
+          <button className="seller-hamburger-button" type="button" aria-label="Ouvrir le menu de gestion boutique" aria-expanded={sellerMenuOpen} onClick={() => setSellerMenuOpen(open => !open)}><FontAwesomeIcon icon={faBars} /><span>Menu boutique</span></button>
+          <div className="seller-hub-title"><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2><p>{profile.shopLocation || 'Goma'} · {profile.shopPhone}</p></div>
+          <div className="seller-hub-actions"><button className="button button-outline" type="button" onClick={() => navigate('#/')}>Retour au marché</button><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Messages</button></div>
+        </header>
+        {sellerMenuOpen && <div className="seller-menu-layer"><button className="seller-menu-backdrop" type="button" aria-label="Fermer le menu boutique" onClick={() => setSellerMenuOpen(false)} /><nav className="seller-hub-menu" aria-label="Menu de gestion de la boutique"><div className="seller-hub-menu-heading"><strong>Gestion de boutique</strong><button type="button" aria-label="Fermer le menu boutique" onClick={() => setSellerMenuOpen(false)}><FontAwesomeIcon icon={faXmark} /></button></div>{sellerNavigation.map(item => <button key={item.id} type="button" aria-current={sellerView === item.id ? 'page' : undefined} onClick={() => {
+            setSellerMenuOpen(false);
+            if (item.id === 'shop') setAccountView('shop');
+            else setSellerView(item.id);
+          }}>{item.label}<FontAwesomeIcon icon={faChevronRight} /></button>)}</nav></div>}
+        {sellerView === 'overview' && <>
+          <section className="seller-portal-overview"><div><small>Produits</small><strong>{sellerProducts.length}</strong></div><div><small>Commandes boutique</small><strong>{sellerOrders.length}</strong></div><div><small>Stock faible</small><strong>{sellerProducts.filter(item => Number(item.stock) < 5).length}</strong></div><div><small>Ventes payées</small><strong>{money(paidSellerSales)}</strong></div><div><small>Vues produits</small><strong>{sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)}</strong></div><div><small>Vues stories</small><strong>{stories.filter(story => story.shopId === profile.shopId).reduce((sum,story) => sum + Number(story.views || 0),0)}</strong></div></section>
+          <section className="seller-operation-notice"><div><p className="eyebrow">Statistiques & rapports</p><h3>Activité de la boutique</h3><p>{sellerOrders.filter(order => order.status === 'delivered').length} commande(s) livrée(s) · {sellerProducts.reduce((sum,item) => sum + Number(item.stock || 0),0)} unité(s) en stock · {sellerProducts.reduce((sum,item) => sum + Number(item.views || 0),0)} vues produit(s).</p></div></section>
+        </>}
+        {sellerView === 'kyc' && <section className="certification-card"><div><span className="eyebrow">Certification SokoTN</span><strong>{certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Demande en cours d’examen' : certification === 'rejected' ? 'Demande à corriger' : 'Boutique non certifiée'}</strong><small>Les justificatifs sont transmis dans un espace privé. Votre statut sera mis à jour après examen.</small></div><span className="certification-indicator"><FontAwesomeIcon icon={faCircleCheck} /></span>{certification !== 'certified' && <form onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}><label>Numéro d’enregistrement<input name="businessId" required defaultValue={profile.shopBusinessId || ''} placeholder="Numéro ou référence officielle" /></label><KycUploads /><button className="button button-primary" type="submit" disabled={certification === 'review'}>{certification === 'review' ? 'Examen en cours' : certification === 'rejected' ? 'Renvoyer les justificatifs' : 'Envoyer le dossier KYC'}</button></form>}</section>}
 
-      <section className="seller-ai-settings" id="seller-inbox"><div><p className="eyebrow">Messagerie et assistant</p><h3>{profile.shopAI?.enabled ? 'Assistant automatique activé' : 'Activez les réponses automatiques'}</h3><p>Renseignez vos produits, délais, règles de paiement et politiques dans la modification du profil. Ces informations alimentent les réponses de la boutique.</p></div><button className="button button-outline" type="button" onClick={() => { setAccountView('profile'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Configurer l’assistant</button><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Ouvrir la messagerie<FontAwesomeIcon icon={faArrowRight} /></button></section>
-
-        <section className="seller-stories-management" id="seller-stories"><div><p className="eyebrow">Partagez vos nouveautés</p><h3>Stories de la boutique</h3><p>Préparez vos photos ou vidéos, ajustez le cadrage et le texte, puis consultez les interactions.</p></div><button className="button button-primary" type="button" onClick={() => setStoryComposerOpen(true)}><FontAwesomeIcon icon={faPlus} /> Créer une story</button>
+        {sellerView === 'stories' && <section className="seller-stories-management"><div><p className="eyebrow">Partagez vos nouveautés</p><h3>Stories de la boutique</h3><p>Préparez vos photos ou vidéos, ajustez le cadrage et le texte, puis consultez les interactions.</p></div><button className="button button-primary" type="button" onClick={() => setStoryComposerOpen(true)}><FontAwesomeIcon icon={faPlus} /> Créer une story</button>
           {ownStoryGroup.length ? <button className="seller-stories-current" type="button" onClick={() => openStoriesFor(ownStoryGroup[0])}><span className="seller-stories-thumb">{ownStoryGroup.at(-1).mediaType === 'video' ? <video src={ownStoryGroup.at(-1).image} muted playsInline /> : <img src={imageSource(ownStoryGroup.at(-1).image, 160)} alt="" />}</span><span><strong>{ownStoryGroup.length} story{ownStoryGroup.length === 1 ? '' : 's'} active{ownStoryGroup.length === 1 ? '' : 's'}</strong><small>Consulter les vues, j’aime et favoris</small></span><FontAwesomeIcon icon={faArrowRight} /></button> : <p className="seller-stories-empty">Votre première story apparaîtra ici après publication.</p>}
-        </section>
+        </section>}
 
-        <form className="seller-product-form" id="seller-products" key={sellerProductEditing?.id || 'seller-product-new'} onSubmit={submitProduct}><h3>{sellerProductEditing ? 'Modifier le produit' : 'Publier un produit'}</h3><label>Nom du produit<input name="name" required defaultValue={sellerProductEditing?.name || ''} placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat" defaultValue={sellerProductEditing?.cat || CATEGORIES[0].id}>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix actuel (FC)<input name="price" type="number" min="1" required defaultValue={sellerProductEditing?.price || ''} placeholder="Ex. 25000" /></label><label>Prix avant promotion<input name="originalPrice" type="number" min="1" defaultValue={sellerProductEditing?.originalPrice || ''} /></label><label>Fin de promotion<input name="promotionEndsAt" type="datetime-local" defaultValue={sellerProductEditing?.promotionEndsAt ? new Date(sellerProductEditing.promotionEndsAt).toISOString().slice(0,16) : ''} /></label><label>Stock<input name="stock" type="number" min="0" defaultValue={sellerProductEditing?.stock ?? 1} /></label></div><label>Description<textarea name="description" rows="3" defaultValue={sellerProductEditing?.desc || ''} placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" type="file" accept="image/*" multiple /><small>{sellerProductEditing?.images?.length ? `${sellerProductEditing.images.length} photo(s) déjà enregistrée(s). Choisissez de nouveaux fichiers pour les remplacer.` : 'Ajoutez jusqu’à deux photos du produit. Maximum 8 Mo par photo.'}</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked={sellerProductEditing?.delivery?.sameDay !== false} /> Le jour même</label><label><input type="radio" name="delivery" value="custom" defaultChecked={sellerProductEditing?.delivery?.sameDay === false} /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.min || 2} /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.max || 3} /><span>jours</span></fieldset><button className="button button-primary" type="submit">{sellerProductEditing ? 'Enregistrer les modifications' : 'Publier dans le catalogue'}</button>{sellerProductEditing && <button className="button button-outline" type="button" onClick={() => setSellerProductEditing(null)}>Annuler</button>}</form>
-        <div className="seller-product-list" id="seller-inventory"><h3>Mon inventaire ({sellerProducts.length})</h3>{catalogStatus === 'loading' ? <p role="status">Chargement de l’inventaire…</p> : catalogStatus === 'error' ? <p role="alert">Impossible de charger l’inventaire. Vérifiez votre connexion et réessayez.</p> : sellerProducts.length ? sellerProducts.map(item => <form className="seller-inventory-item" key={item.id} onSubmit={event => saveSellerInventory(event, item)}><strong>{item.name}</strong><label>Prix (FC)<input name="price" type="number" min="1" step="1" required defaultValue={item.price} /></label><label>Stock<input name="stock" type="number" min="0" step="1" required defaultValue={item.stock ?? 0} /></label><div><button className="button button-outline" type="button" onClick={() => { setSellerProductEditing(item); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Modifier</button><button className="button button-outline" name="action" value="save" type="submit">Enregistrer</button><button className="inventory-archive" name="action" value="archive" type="submit">Archiver</button><button className="inventory-delete" name="action" value="delete" type="submit" aria-label={`Supprimer ${item.name}`}><FontAwesomeIcon icon={faTrash} /></button></div></form>) : <p>Aucun produit publié pour cette boutique. Ajoutez une offre avec le formulaire ci-dessus.</p>}</div>
-        <div className="seller-operation-notice" id="seller-reviews"><h3>Avis & réputation</h3><p>Les avis peuvent être consultés sur les fiches produit. Le résumé vendeur par boutique dépend de l’agrégation des avis, qui n’est pas encore disponible.</p><button className="button button-outline" type="button" onClick={() => navigate('#/catalogue')}>Voir le catalogue</button></div>
+        {sellerView === 'products' && <form className="seller-product-form" key={sellerProductEditing?.id || 'seller-product-new'} onSubmit={submitProduct}><h3>{sellerProductEditing ? 'Modifier le produit' : 'Publier un produit'}</h3><label>Nom du produit<input name="name" required defaultValue={sellerProductEditing?.name || ''} placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat" defaultValue={sellerProductEditing?.cat || CATEGORIES[0].id}>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix actuel (FC)<input name="price" type="number" min="1" required defaultValue={sellerProductEditing?.price || ''} placeholder="Ex. 25000" /></label><label>Prix avant promotion<input name="originalPrice" type="number" min="1" defaultValue={sellerProductEditing?.originalPrice || ''} /></label><label>Fin de promotion<input name="promotionEndsAt" type="datetime-local" defaultValue={sellerProductEditing?.promotionEndsAt ? new Date(sellerProductEditing.promotionEndsAt).toISOString().slice(0,16) : ''} /></label><label>Stock<input name="stock" type="number" min="0" defaultValue={sellerProductEditing?.stock ?? 1} /></label></div><label>Description<textarea name="description" rows="3" defaultValue={sellerProductEditing?.desc || ''} placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" type="file" accept="image/*" multiple /><small>{sellerProductEditing?.images?.length ? `${sellerProductEditing.images.length} photo(s) déjà enregistrée(s). Choisissez de nouveaux fichiers pour les remplacer.` : 'Ajoutez jusqu’à deux photos du produit. Maximum 8 Mo par photo.'}</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked={sellerProductEditing?.delivery?.sameDay !== false} /> Le jour même</label><label><input type="radio" name="delivery" value="custom" defaultChecked={sellerProductEditing?.delivery?.sameDay === false} /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.min || 2} /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.max || 3} /><span>jours</span></fieldset><button className="button button-primary" type="submit">{sellerProductEditing ? 'Enregistrer les modifications' : 'Publier dans le catalogue'}</button>{sellerProductEditing && <button className="button button-outline" type="button" onClick={() => setSellerProductEditing(null)}>Annuler</button>}</form>}
+        {sellerView === 'inventory' && <div className="seller-product-list"><h3>Mon inventaire ({sellerProducts.length})</h3>{catalogStatus === 'loading' ? <p role="status">Chargement de l’inventaire…</p> : catalogStatus === 'error' ? <p role="alert">Impossible de charger l’inventaire. Vérifiez votre connexion et réessayez.</p> : sellerProducts.length ? sellerProducts.map(item => <form className="seller-inventory-item" key={item.id} onSubmit={event => saveSellerInventory(event, item)}><strong>{item.name}</strong><label>Prix (FC)<input name="price" type="number" min="1" step="1" required defaultValue={item.price} /></label><label>Stock<input name="stock" type="number" min="0" step="1" required defaultValue={item.stock ?? 0} /></label><div><button className="button button-outline" type="button" onClick={() => { setSellerProductEditing(item); setSellerView('products'); }}>Modifier</button><button className="button button-outline" name="action" value="save" type="submit">Enregistrer</button><button className="inventory-archive" name="action" value="archive" type="submit">Archiver</button><button className="inventory-delete" name="action" value="delete" type="submit" aria-label={`Supprimer ${item.name}`}><FontAwesomeIcon icon={faTrash} /></button></div></form>) : <p>Aucun produit publié pour cette boutique. Ajoutez une offre avec le formulaire ci-dessus.</p>}</div>}
+        {sellerView === 'orders' && <div className="account-subview-content"><OrderHistory sellerOnly /></div>}
+        {sellerView === 'finance' && <SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} />}
+        {sellerView === 'coupons' && <SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} />}
+        {sellerView === 'returns' && <ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
       </section>}
       {accountView === 'orders' && <div className="account-subview-content" id={profile.type === 'vendeur' ? 'seller-orders' : 'customer-orders'}><OrderHistory /></div>}
       {accountView === 'favorites' && <div className="account-subview-content"><SavedPage /></div>}
@@ -3115,16 +3233,7 @@ function App() {
       {accountView === 'addresses' && <div className="account-subview-content"><AddressBook supabase={supabase} userId={profile.id} addresses={databaseAddresses} onChange={setDatabaseAddresses} onNotice={setNotice} /></div>}
       {accountView === 'wallets' && <div className="account-subview-content"><SavedMobileWallets supabase={supabase} userId={profile.id} wallets={savedMobileWallets} onChange={setSavedMobileWallets} onNotice={setNotice} /></div>}
       {accountView === 'coupons' && <div className="account-subview-content"><CouponWallet coupons={activeCoupons} /></div>}
-      {accountView === 'notifications' && <section className="account-preferences-card"><p className="eyebrow">Préférences de contact</p><h2>Choisissez comment recevoir les nouvelles</h2><div className="account-preference-list">
-        {[['email', 'E-mail', faEnvelope], ['sms', 'SMS', faPhone], ['whatsapp', 'WhatsApp', faCommentDots]].map(([channel, label, icon]) => <label className="account-preference-row" key={channel}><span className="account-preference-icon"><FontAwesomeIcon icon={icon} /></span><span>{label}</span><input type="checkbox" role="switch" checked={notificationPreferences[channel]} onChange={event => setNotificationPreference(channel, event.target.checked)} /><span className="account-switch" aria-hidden="true" /></label>)}
-      </div><small className="account-local-note">Ces préférences sont enregistrées sur cet appareil.</small></section>}
-      {accountView === 'currency' && <section className="account-preferences-card account-currency-card"><p className="eyebrow">Affichage des prix</p><h2>Devise principale</h2><label>Afficher les prix en<select value={displayCurrency} onChange={event => setDisplayCurrency(event.target.value)}><option value="FC">Franc congolais (FC)</option><option value="USD">Dollar américain ($)</option></select></label><p className="account-local-note">Taux indicatif SokoTN : 1 USD = {USD_RATE.toLocaleString('fr-FR')} FC. Les commandes restent calculées en FC.</p></section>}
       {accountView === 'support' && <section className="account-preferences-card account-support-card"><span className="account-support-icon"><FontAwesomeIcon icon={faCircleQuestion} /></span><h2>Besoin d’aide ?</h2><p>Notre équipe peut vous accompagner pour vos commandes, votre compte ou l’utilisation de SokoTN.</p><button className="button button-primary" type="button" onClick={() => navigate('#/messages')}>Contacter le service client<FontAwesomeIcon icon={faArrowRight} /></button></section>}
-      {profile.type === 'vendeur' && accountView === 'seller' && <div className="account-subview-content">
-        <div id="seller-finance"><SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} /></div>
-        <div id="seller-coupons"><SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} /></div>
-        <div id="seller-returns"><ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} /></div>
-      </div>}
       </div>;
 
     return <div className="auth-page">
@@ -3231,7 +3340,10 @@ function App() {
     return <div className="page-container content-page"><p className="eyebrow">Restez informé</p><h1>Notifications</h1>{databaseNotifications.length ? databaseNotifications.map(notification => <article className="notification-card" key={notification.id}><span><FontAwesomeIcon icon={faBell} /></span><div><strong>{notification.title}</strong><p>{notification.body}</p></div><time>{new Date(notification.created_at).toLocaleDateString('fr-FR')}</time></article>) : <div className="notification-card"><span><FontAwesomeIcon icon={faBell} /></span><div><strong>Bienvenue sur SokoTN</strong><p>Les nouveautés du marché et vos mises à jour apparaîtront ici.</p></div><time>Maintenant</time></div>}</div>;
   }
 
-  function OrderHistory() {
+  function OrderHistory({ sellerOnly = false } = {}) {
+    const visibleOrders = sellerOnly
+      ? databaseOrders.filter(order => order.order_items?.some(item => databaseProducts.some(product => product.id === item.product_id && product.shopId === profile?.shopId)))
+      : databaseOrders;
     const orderSteps = [
       ['pending', 'Reçue'],
       ['confirmed', 'Confirmée'],
@@ -3259,7 +3371,7 @@ function App() {
 
     return <section className="order-history">
       <div className="section-heading"><div><p className="eyebrow">Achats et ventes</p><h2>Mes commandes</h2></div><button className="text-link" type="button" disabled={ordersRefreshing} onClick={refreshOrders}>{ordersRefreshing ? 'Mise à jour…' : 'Actualiser'}<FontAwesomeIcon icon={faArrowRight} /></button></div>
-      {databaseOrders.length ? databaseOrders.map(order => {
+      {visibleOrders.length ? visibleOrders.map(order => {
         const statusIndex = orderSteps.findIndex(([status]) => status === order.status);
         const nextStatus = nextStatusLabels[order.status];
         const sellerOwnsEveryItem = profile?.type === 'vendeur'
@@ -3279,7 +3391,7 @@ function App() {
           {profile?.type === 'vendeur' && sellerOwnsEveryItem && nextStatus && <button className="button button-primary order-status-action" type="button" disabled={ordersRefreshing || orderUpdatingId === order.id} onClick={() => updateSellerOrderStatus(order.id, nextStatus[0])}>{orderUpdatingId === order.id ? 'Mise à jour…' : nextStatus[1]}</button>}
           {profile?.type === 'vendeur' && !sellerOwnsEveryItem && nextStatus && <p className="order-seller-warning">Le statut est modifiable uniquement si tous les articles de la commande sont gérés par votre boutique.</p>}
         </article>;
-      }) : <p className="page-intro">Vos commandes apparaîtront ici après votre premier achat.</p>}
+      }) : <p className="page-intro">{sellerOnly ? 'Les commandes de votre boutique apparaîtront ici.' : 'Vos commandes apparaîtront ici après votre premier achat.'}</p>}
     </section>;
   }
 
