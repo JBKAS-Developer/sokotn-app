@@ -7,6 +7,7 @@ SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Les 
 - Fiches produit avec prix, stock, délai affiché, contact de la boutique et avis réservés aux achats livrés.
 - Panier et commandes enregistrés dans Supabase; suivi du statut dans l'espace de compte.
 - Comptes client/vendeur, authentification Google (après configuration OAuth Supabase), favoris, stories et messagerie en direct.
+- Stories photo/vidéo avec filtres, recadrage, texte, prix converti, réactions, statistiques vendeur et signalement.
 - Étiquettes personnalisées de discussions, fils de messages associés aux stories et vitrines avec politiques, modes de paiement et position OpenStreetMap.
 - Assistant SokoTN pour guider les acheteurs, et réponses automatiques de boutique activables depuis les réglages vendeur.
 - Espace vendeur pour publier des offres, modifier le prix et le stock, archiver des produits, traiter les commandes de sa boutique et demander la certification.
@@ -31,8 +32,17 @@ SokoTN est une marketplace mobile-first pour les boutiques locales de Goma. Les 
 7. Exécutez `supabase/migrations/20261204122500_message_realtime.sql` pour activer la réception en direct des messages.
 8. Dans Supabase → Authentication → Providers, activez Google et renseignez l’identifiant/secret OAuth Google. Ajoutez l’URL du site local et l’URL de production dans la liste des redirections autorisées.
 9. Exécutez `supabase/migrations/20261204130000_marketplace_features.sql` pour activer le carnet d'adresses, les boutiques suivies, les coupons, les retours, les demandes de retrait, les statistiques de vues, les promotions, les zones de livraison et le dépôt privé des justificatifs KYC.
-10. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
-11. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+10. Exécutez `supabase/migrations/20261211233000_story_experience.sql` pour activer les vidéos, réglages de retouche, prix, réactions, signalements et statistiques détaillées des stories. Cette migration doit être appliquée à Supabase avant d’utiliser ces fonctions; le push Vercel ne l’exécute pas.
+11. Pour les assistants IA, définissez le secret `OPENAI_API_KEY` avec `supabase secrets set OPENAI_API_KEY=...`, puis déployez `supabase functions deploy soko-assistant`. Le modèle est `gpt-4o-mini` par défaut; `OPENAI_MODEL` peut le remplacer.
+12. Lancez `npm install`, puis `npm run dev` (redémarrez Vite après toute modification des variables `.env`).
+
+## Stories vendeur
+
+- Le vendeur peut ouvrir le préparateur depuis la carte « Ajouter » de l’accueil ou depuis Compte → Gérer ma boutique → Stories.
+- Le préparateur accepte les images JPEG/PNG/WebP (8 Mo maximum) et les vidéos MP4/WebM/MOV (30 Mo maximum), avec filtres, recadrage, légende et prix en FC ou USD.
+- Les stories d’une boutique se lisent de la plus ancienne à la plus récente. Les visiteurs peuvent répondre, aimer, ajouter aux favoris, ouvrir la boutique/le produit, partager ou signaler une story.
+- Le propriétaire peut consulter les vues, les j’aime et les favoris avec les profils correspondants, puis enregistrer, partager ou supprimer sa story.
+- Le prix est présenté dans la devise choisie par le visiteur au taux indicatif `USD_RATE`; les commandes restent calculées en FC.
 
 ## Inscription sans confirmation par e-mail
 

@@ -53,6 +53,8 @@ import { CATEGORIES, CONFIG, QUARTIERS } from '../data.js';
 import { fetchProducts, fetchShops, isSupabaseConfigured, mapProduct, supabase } from './lib/supabase.js';
 import { AddressBook, AddressPicker, CouponWallet, ReturnCenter, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from './components/marketplace/MarketplaceTools.jsx';
 import KycUploads from './components/auth/KycUploads.jsx';
+import StoryComposer from './components/stories/StoryComposer.jsx';
+import StoryViewer from './components/stories/StoryViewer.jsx';
 import logo from '../LOGO1 SOKO SN.jpg.jpeg';
 import splashLogo from '../LOGO2 SOKO SN.png';
 import '../styles.css';
@@ -90,7 +92,7 @@ const categoryImages = {
 
 const unsplash = (id, width = 900) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
-const imageSource = (source, width = 900) => /^https?:\/\//i.test(source || '') ? source : unsplash(source, width);
+const imageSource = (source, width = 900) => /^(https?:\/\/|data:image\/)/i.test(source || '') ? source : unsplash(source, width);
 const isDatabaseId = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
 
 function parseDeliveryZones(value) {
@@ -156,36 +158,53 @@ async function submitCertification(event, { supabase, profile, setNotice, setCer
   }
 }
 
-async function publishStory(event, { supabase, profile, databaseProducts, setNotice, readStoryPhoto, imageSource, categoryImages, setStories }) {
-  event.preventDefault();
-  const formElement = event.currentTarget;
-  const form = new FormData(formElement);
+async function publishStory(draft, { supabase, profile, databaseProducts, setNotice, setStories }) {
   if (!supabase || !profile?.id || !profile.shopId) {
     setNotice('Connectez-vous avec un compte vendeur pour publier une story.');
-    return;
+    return false;
   }
-  const item = databaseProducts.find(product => product.id === form.get('product'));
+  const file = draft.file;
+  const supportedImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file?.type);
+  const supportedVideo = ['video/mp4', 'video/webm', 'video/quicktime'].includes(file?.type);
+  if ((!supportedImage && !supportedVideo)
+    || (supportedImage && file.size > 8 * 1024 * 1024)
+    || (supportedVideo && file.size > 30 * 1024 * 1024)) {
+    setNotice('Choisissez une image JPEG, PNG ou WebP de moins de 8 Mo, ou une vidéo MP4, WebM ou MOV de moins de 30 Mo.');
+    return false;
+  }
+  if ((draft.priceAmount != null && (!Number.isFinite(draft.priceAmount) || draft.priceAmount < 0))
+    || !['USD', 'FC'].includes(draft.priceCurrency)
+    || !['none', 'bright', 'warm', 'mono'].includes(draft.filter)
+    || !Number.isFinite(draft.scale) || draft.scale < 1 || draft.scale > 1.8
+    || !Number.isInteger(draft.positionX) || draft.positionX < 0 || draft.positionX > 100
+    || !Number.isInteger(draft.positionY) || draft.positionY < 0 || draft.positionY > 100) {
+    setNotice('Vérifiez le prix, le filtre et le cadrage de la story.');
+    return false;
+  }
+  const item = databaseProducts.find(product => product.id === draft.productId);
+  const extension = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1].replace('quicktime', 'mov');
+  const storagePath = `${profile.id}/${crypto.randomUUID()}.${extension}`;
+  let uploaded = false;
   try {
-    const photo = await readStoryPhoto(form.get('photo'));
-    if (!photo && !item) {
-      setNotice('Ajoutez une photo ou choisissez un produit.');
-      return;
-    }
-    let imageUrl = item?.image ? imageSource(item.image) : imageSource(categoryImages.services);
-    if (photo) {
-      const blob = await fetch(photo).then(response => response.blob());
-      const path = `${profile.id}/${crypto.randomUUID()}.jpg`;
-      const { error: uploadError } = await supabase.storage.from('story-images').upload(path, blob, { contentType: 'image/jpeg' });
-      if (uploadError) throw uploadError;
-      imageUrl = supabase.storage.from('story-images').getPublicUrl(path).data.publicUrl;
-    }
+    const { error: uploadError } = await supabase.storage.from('story-images').upload(storagePath, file, { contentType: file.type, upsert: false });
+    if (uploadError) throw uploadError;
+    uploaded = true;
+    const imageUrl = supabase.storage.from('story-images').getPublicUrl(storagePath).data.publicUrl;
     const { data, error } = await supabase
       .from('stories')
       .insert({
         shop_id: profile.shopId,
         product_id: item?.id || null,
         image_url: imageUrl,
-        text: String(form.get('text')).trim() || item?.name || 'Nouveauté du jour'
+        storage_path: storagePath,
+        media_type: supportedVideo ? 'video' : 'image',
+        media_filter: draft.filter,
+        media_scale: draft.scale,
+        media_position_x: draft.positionX,
+        media_position_y: draft.positionY,
+        price_amount: draft.priceAmount,
+        price_currency: draft.priceCurrency,
+        text: draft.text || item?.name || 'Nouveauté du jour'
       })
       .select('*, shops!stories_shop_id_fkey(id, name)')
       .single();
@@ -194,18 +213,32 @@ async function publishStory(event, { supabase, profile, databaseProducts, setNot
       id: data.id,
       shopId: data.shop_id,
       shopName: data.shops?.name || profile.shopName || profile.name,
+      ownerId: profile.id,
       profilePhoto: profile.profilePhoto || '',
       image: data.image_url,
       text: data.text,
       productId: data.product_id,
+      mediaType: data.media_type,
+      mediaFilter: data.media_filter,
+      mediaScale: Number(data.media_scale || 1),
+      mediaPositionX: Number(data.media_position_x ?? 50),
+      mediaPositionY: Number(data.media_position_y ?? 50),
+      priceAmount: data.price_amount == null ? null : Number(data.price_amount),
+      priceCurrency: data.price_currency || 'FC',
+      storagePath: data.storage_path,
       views: Number(data.view_count || 0),
       createdAt: new Date(data.created_at).getTime()
     }, ...current]);
-    formElement.reset();
     setNotice('Story publiée.');
+    return true;
   } catch (error) {
     console.error('Impossible de publier la story dans Supabase.', error);
+    if (uploaded) {
+      const { error: cleanupError } = await supabase.storage.from('story-images').remove([storagePath]);
+      if (cleanupError) console.error('Impossible de supprimer le média après l’échec de publication.', cleanupError);
+    }
     setNotice(error.message || 'La publication de la story a échoué.');
+    return false;
   }
 }
 
@@ -614,6 +647,8 @@ function App() {
   const [splashPhase, setSplashPhase] = useState('visible');
   const [slideIndex, setSlideIndex] = useState(0);
   const [storyViewer, setStoryViewer] = useState(null);
+  const [storyComposerOpen, setStoryComposerOpen] = useState(false);
+  const [storyPublishing, setStoryPublishing] = useState(false);
   const [stories, setStories] = useState([]);
   const [storiesLoading, setStoriesLoading] = useState(Boolean(supabase));
   const [seenStoryIds, setSeenStoryIds] = useState(() => {
@@ -765,7 +800,7 @@ function App() {
       try {
         const { data, error } = await supabase
           .from('stories')
-          .select('*, shops!stories_shop_id_fkey(id, name, logo_url)')
+          .select('*, shops!stories_shop_id_fkey(id, name, logo_url, owner_id)')
           .gt('expires_at', new Date().toISOString())
           .order('created_at', { ascending: false });
         if (error) throw error;
@@ -775,10 +810,19 @@ function App() {
               id: story.id,
               shopId: story.shop_id,
               shopName: story.shops?.name || 'Boutique',
+              ownerId: story.shops?.owner_id || '',
               profilePhoto: story.shops?.logo_url || '',
               image: story.image_url,
               text: story.text,
               productId: story.product_id,
+              mediaType: story.media_type || 'image',
+              mediaFilter: story.media_filter || 'none',
+              mediaScale: Number(story.media_scale || 1),
+              mediaPositionX: Number(story.media_position_x ?? 50),
+              mediaPositionY: Number(story.media_position_y ?? 50),
+              priceAmount: story.price_amount == null ? null : Number(story.price_amount),
+              priceCurrency: story.price_currency || 'FC',
+              storagePath: story.storage_path || '',
               views: Number(story.view_count || 0),
               createdAt: new Date(story.created_at).getTime()
             })),
@@ -1098,7 +1142,7 @@ function App() {
     if (!storyViewer || storyPaused) return undefined;
     const timer = window.setTimeout(() => {
       moveStory(1);
-    }, 5000);
+    }, storyViewer.mediaType === 'video' ? 15_000 : 5_000);
     return () => window.clearTimeout(timer);
   }, [storyViewer, storyPaused, activeStoryIndex, storyQueue.length]);
   useEffect(() => {
@@ -1106,12 +1150,13 @@ function App() {
     if (route.page === 'messages' && element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
   }, [route.page, route.id, databaseConversations]);
   useEffect(() => {
-    if (!selectedProduct && !storyViewer && !menuOpen) return undefined;
+    if (!selectedProduct && !storyViewer && !menuOpen && !storyComposerOpen) return undefined;
     const closeOverlays = event => {
       if (event.key === 'Escape') {
         setSelectedProduct(null);
         setSellerChat(false);
         setStoryViewer(null);
+        setStoryComposerOpen(false);
         setMenuOpen(false);
       }
       if (storyViewer && event.key === 'ArrowRight') { event.preventDefault(); moveStory(1); }
@@ -1119,7 +1164,13 @@ function App() {
     };
     window.addEventListener('keydown', closeOverlays);
     return () => window.removeEventListener('keydown', closeOverlays);
-  }, [activeStoryIndex, menuOpen, selectedProduct, storyQueue, storyViewer]);
+  }, [activeStoryIndex, menuOpen, selectedProduct, storyComposerOpen, storyQueue, storyViewer]);
+  useEffect(() => {
+    if (!storyComposerOpen && !storyViewer) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [storyComposerOpen, storyViewer]);
   useEffect(() => {
     if (!supabase || !profile?.id) return undefined;
     let active = true;
@@ -1217,9 +1268,12 @@ function App() {
   const productImages = product => [...new Set([product.image, ...(product.images || [])].filter(image => typeof image === 'string' && image.length > 0))];
   const visibleStories = stories
     .filter(story => Date.now() - (story.createdAt || 0) < 24 * 60 * 60 * 1000)
-    .filter(story => !supabase || isDatabaseId(story.id));
+    .filter(story => !supabase || isDatabaseId(story.id))
+    .sort((left, right) => left.createdAt - right.createdAt);
   const storyList = visibleStories;
-  const storyGroups = [...new Map(storyList.map(story => [story.shopId, storyList.filter(item => item.shopId === story.shopId)])).values()];
+  const storyGroups = [...new Set(storyList.map(story => story.shopId))]
+    .map(shopId => storyList.filter(story => story.shopId === shopId))
+    .sort((left, right) => (right.at(-1)?.createdAt || 0) - (left.at(-1)?.createdAt || 0));
 
   const cartCount = cart.reduce((total, item) => total + (products.some(product => product.id === item.id) ? item.qty : 0), 0);
   const unreadMessageCount = databaseConversations.reduce((total, conversation) => total + Number(conversation.unreadCount || 0), 0);
@@ -1310,9 +1364,9 @@ function App() {
   function openStoriesFor(story) {
     const queue = storyGroups.find(group => group.some(item => item.id === story.id)) || [story];
     setStoryQueue(queue.length ? queue : [story]);
-    setActiveStoryIndex(Math.max(0, queue.findIndex(item => item.id === story.id)));
+    setActiveStoryIndex(0);
     setStoryPaused(false);
-    setStoryViewer(story);
+    setStoryViewer(queue[0] || story);
     const seenIds = [...new Set([...seenStoryIds, ...queue.map(item => item.id)])];
     setSeenStoryIds(seenIds);
     try {
@@ -1320,7 +1374,8 @@ function App() {
     } catch (error) {
       console.warn('Impossible de mémoriser les stories déjà consultées.', error);
     }
-    if (supabase && profile?.id && isDatabaseId(story.id)) void supabase.rpc('record_story_view', { p_story_id: story.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.'); });
+    const firstStory = queue[0] || story;
+    if (supabase && profile?.id && isDatabaseId(firstStory.id)) void supabase.rpc('record_story_view', { p_story_id: firstStory.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.', error); });
   }
 
   function moveStory(direction = 1) {
@@ -1328,9 +1383,8 @@ function App() {
     let nextQueue = storyQueue;
     let resolvedIndex = nextIndex;
     if (nextIndex < 0 || nextIndex >= storyQueue.length) {
-      const groups = [...new Map(storyList.map(item => [item.shopId, storyList.filter(story => story.shopId === item.shopId)])).values()];
-      const groupIndex = groups.findIndex(group => group.some(item => item.shopId === storyViewer?.shopId));
-      const nextGroup = groups[groupIndex + direction];
+      const groupIndex = storyGroups.findIndex(group => group.some(item => item.shopId === storyViewer?.shopId));
+      const nextGroup = storyGroups[groupIndex + direction];
       if (!nextGroup) { setStoryViewer(null); setStoryPaused(false); return; }
       nextQueue = nextGroup;
       resolvedIndex = direction > 0 ? 0 : nextGroup.length - 1;
@@ -1340,7 +1394,29 @@ function App() {
     setActiveStoryIndex(resolvedIndex);
     const nextStory = nextQueue[resolvedIndex];
     setStoryViewer(nextStory);
-    if (supabase && profile?.id && isDatabaseId(nextStory.id)) void supabase.rpc('record_story_view', { p_story_id: nextStory.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.'); });
+    if (supabase && profile?.id && isDatabaseId(nextStory.id)) void supabase.rpc('record_story_view', { p_story_id: nextStory.id }).then(({ error }) => { if (error) console.info('Les statistiques de stories nécessitent la migration marketplace.', error); });
+  }
+
+  async function deleteStory(story) {
+    if (!supabase || !profile?.shopId || !window.confirm('Supprimer définitivement cette story ?')) return;
+    try {
+      const { error } = await supabase.from('stories').delete().eq('id', story.id).eq('shop_id', profile.shopId);
+      if (error) throw error;
+      setStories(current => current.filter(item => item.id !== story.id));
+      setStoryViewer(null);
+      if (story.storagePath) {
+        const { error: storageError } = await supabase.storage.from('story-images').remove([story.storagePath]);
+        if (storageError) {
+          console.error('La story a été supprimée, mais son média est resté dans le stockage.', storageError);
+          setNotice('Story supprimée. Le nettoyage de son média a échoué et doit être réessayé.');
+          return;
+        }
+      }
+      setNotice('Story supprimée.');
+    } catch (error) {
+      console.error('Impossible de supprimer cette story.', error);
+      setNotice(error.message || 'Impossible de supprimer cette story.');
+    }
   }
 
   function readStoryPhoto(file) {
@@ -1358,7 +1434,12 @@ function App() {
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(image.width * scale);
           canvas.height = Math.round(image.height * scale);
-          canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+          const context = canvas.getContext('2d');
+          if (!context) {
+            reject(new Error('La compression de cette photo est indisponible.'));
+            return;
+          }
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
           resolve(canvas.toDataURL('image/jpeg', 0.78));
         };
         image.src = String(reader.result);
@@ -1593,22 +1674,24 @@ function App() {
     setNotice('Produit ajouté au panier');
   }
 
-  async function toggleSaved(product) {
+  async function toggleSaved(product, desiredState) {
     const exists = saved.includes(product.id);
+    const nextSaved = desiredState ?? !exists;
     if (supabase && profile?.id && isDatabaseId(product.id)) {
       try {
-        const result = exists
-          ? await supabase.from('favorites').delete().eq('user_id', profile.id).eq('product_id', product.id)
-          : await supabase.from('favorites').upsert({ user_id: profile.id, product_id: product.id });
+        const result = nextSaved
+          ? await supabase.from('favorites').upsert({ user_id: profile.id, product_id: product.id })
+          : await supabase.from('favorites').delete().eq('user_id', profile.id).eq('product_id', product.id);
         if (result.error) throw result.error;
       } catch (error) {
         console.error('Impossible de mettre à jour les favoris Supabase.', error);
         setNotice('La mise à jour des favoris a échoué.');
-        return;
+        return false;
       }
     }
-    setSaved(current => exists ? current.filter(id => id !== product.id) : [...current, product.id]);
-    setNotice(exists ? 'Produit retiré des enregistrés' : 'Produit enregistré');
+    setSaved(current => nextSaved ? [...new Set([...current, product.id])] : current.filter(id => id !== product.id));
+    setNotice(nextSaved ? 'Produit enregistré' : 'Produit retiré des enregistrés');
+    return true;
   }
 
   async function submitProductReview(event) {
@@ -2261,9 +2344,12 @@ function App() {
               </div>
             ))}
           </div>
-          <button className="drawer-profile-action" type="button" aria-label={profile ? `Ouvrir le profil de ${drawerProfileName}` : 'Ouvrir la page de connexion'} onClick={() => navigate('#/compte')}>
+          <button className="drawer-profile-action" type="button" aria-label={profile?.type === 'vendeur' ? `Gérer la boutique ${profile.shopName || ''}` : profile ? `Ouvrir le profil de ${drawerProfileName}` : 'Ouvrir la page de connexion'} onClick={() => {
+            if (profile?.type === 'vendeur') setAccountView('seller');
+            navigate('#/compte');
+          }}>
             <span className="drawer-profile-avatar">{drawerProfileImage ? <img src={drawerProfileImage} alt="" /> : profile ? drawerProfileInitials : <FontAwesomeIcon icon={faUser} />}</span>
-            <span className="drawer-profile-copy"><strong>{drawerProfileName}</strong><small>{profile?.type === 'vendeur' ? profile.shopName || 'Espace vendeur' : profile ? 'Voir mon profil' : 'Accéder à votre compte'}</small></span>
+            <span className="drawer-profile-copy"><strong>{profile?.type === 'vendeur' ? profile.shopName || 'Ma boutique' : drawerProfileName}</strong><small>{profile?.type === 'vendeur' ? 'Gestion de la boutique' : profile ? 'Voir mon profil' : 'Accéder à votre compte'}</small></span>
             <FontAwesomeIcon className="drawer-profile-arrow" icon={faArrowRight} />
           </button>
         </aside>
@@ -2286,13 +2372,29 @@ function App() {
       <>
         <div className="page-container home-content home-feed">
           {catalogStatus === 'unconfigured' && <p className="catalog-demo-banner" role="status">Les offres du marché ne sont pas disponibles pour le moment.</p>}
-          <section className="stories-section" aria-label="Stories des boutiques"><div className="stories-heading"><h2>Stories des boutiques</h2><span>Nouveautés à Goma</span></div>{storyList.length ? <div className="stories-row" role="list">{storyGroups.map(group => {
-            const item = group[0];
-            const unseenCount = group.filter(story => !seenStoryIds.includes(story.id)).length;
-            return <button className={`story-card${unseenCount ? ' has-unseen' : ''}`} type="button" role="listitem" key={item.shopId} onClick={() => openStoriesFor(item)} aria-label={`${item.shopName}, ${unseenCount} story${unseenCount === 1 ? '' : 's'} non lue${unseenCount === 1 ? '' : 's'}`}>
-              <span className="story-preview"><img className="story-preview-image" src={imageSource(item.image, 320)} alt="" loading="lazy" /><span className="story-preview-avatar-wrap">{item.profilePhoto ? <img className="story-preview-avatar" src={imageSource(item.profilePhoto, 100)} alt="" /> : <span className="story-preview-avatar story-avatar-placeholder"><FontAwesomeIcon icon={faStore} /></span>}</span>{unseenCount > 0 && <span className="story-unseen-count">{unseenCount}</span>}<strong>{item.shopName}</strong><small>{item.text}</small></span>
-            </button>;
-          })}</div> : storiesLoading ? <div className="stories-row story-skeleton-row" role="status" aria-label="Chargement des stories"><span className="visually-hidden">Chargement des stories…</span>{Array.from({ length: 5 }, (_, index) => <div className="story-skeleton" aria-hidden="true" key={index}><i /><b /><span /></div>)}</div> : <div className="stories-empty" role="status"><FontAwesomeIcon icon={faStore} aria-hidden="true" /><p>Aucune story de boutique en cours — les stories publiées par les vendeurs s’afficheront ici.</p></div>}</section>
+          <section className="stories-section" aria-label="Stories des boutiques">
+            <div className="stories-heading"><div><h2>Stories des boutiques</h2><span>Nouveautés à Goma</span></div>{profile?.type === 'vendeur' && <button className="stories-manage-link" type="button" onClick={() => { setAccountView('seller'); navigate('#/compte'); }}>Gérer mes stories<FontAwesomeIcon icon={faArrowRight} /></button>}</div>
+            <div className="stories-row" role="list">
+              {profile?.type === 'vendeur' && <button className="story-card story-create-card" type="button" role="listitem" onClick={() => setStoryComposerOpen(true)} aria-label="Ajouter une story pour ma boutique">
+                <span className="story-create-preview"><span className="story-create-icon"><FontAwesomeIcon icon={faPlus} /></span><strong>Ajouter</strong><small>Votre story</small></span>
+              </button>}
+              {storyGroups.map(group => {
+                const item = group[group.length - 1];
+                const firstStory = group[0];
+                const unseenCount = group.filter(story => !seenStoryIds.includes(story.id)).length;
+                return <button className={`story-card${unseenCount ? ' has-unseen' : ''}`} type="button" role="listitem" key={item.shopId} onClick={() => openStoriesFor(firstStory)} aria-label={`${item.shopName}, ${unseenCount} story${unseenCount === 1 ? '' : 's'} non lue${unseenCount === 1 ? '' : 's'}`}>
+                  <span className="story-preview">{item.mediaType === 'video'
+                    ? <video className="story-preview-image" src={item.image} muted autoPlay loop playsInline aria-hidden="true" />
+                    : <img className="story-preview-image" src={imageSource(item.image, 320)} alt="" loading="lazy" />}
+                    <span className="story-preview-avatar-wrap">{item.profilePhoto ? <img className="story-preview-avatar" src={imageSource(item.profilePhoto, 100)} alt="" /> : <span className="story-preview-avatar story-avatar-placeholder"><FontAwesomeIcon icon={faStore} /></span>}</span>
+                    {unseenCount > 0 && <span className="story-unseen-count">{unseenCount}</span>}<strong>{item.shopName}</strong><small>{item.text}</small>
+                  </span>
+                </button>;
+              })}
+              {storiesLoading && <div className="story-skeleton" aria-hidden="true"><i /><b /><span /></div>}
+            </div>
+            {!storyGroups.length && !storiesLoading && <div className="stories-empty" role="status"><FontAwesomeIcon icon={faStore} aria-hidden="true" /><p>Aucune story de boutique en cours. Les nouveautés publiées par les vendeurs apparaîtront ici.</p></div>}
+          </section>
 
           <section className="compact-slider" aria-label="Offres et nouveautés"><img key={slideIndex} src={productImageSource(slide.image, 1200)} alt="" /><div className="compact-slider-shade" /><div className="compact-slide-copy"><span>{slide.kicker}</span><h1>{slide.title}</h1><button type="button" onClick={() => slide.product ? openProduct(slide.product) : (resetAuthForm({ mode: 'register', type: 'vendeur' }), navigate('#/compte'))}>{slide.action}<FontAwesomeIcon icon={faArrowRight} /></button></div><div className="slider-controls"><button aria-label="Slide précédent" type="button" onClick={() => setSlideIndex(index => (index + 2) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button><div>{slides.map((item, index) => <button aria-label={`Aller au slide ${index + 1}`} className={index === slideIndex ? 'active' : ''} type="button" key={item.title} onClick={() => setSlideIndex(index)} />)}</div><button aria-label="Slide suivant" type="button" onClick={() => setSlideIndex(index => (index + 1) % 3)}><FontAwesomeIcon icon={faChevronRight} /></button></div></section>
 
@@ -2794,6 +2896,9 @@ function App() {
     const sellerProducts = profile?.type === 'vendeur'
       ? databaseProducts.filter(item => item.shopId === profile.shopId)
       : [];
+    const ownStoryGroup = profile?.type === 'vendeur'
+      ? storyGroups.find(group => group.some(story => story.shopId === profile.shopId)) || []
+      : [];
     const sellerOrderItems = databaseOrders.flatMap(order => (order.order_items || [])
       .filter(item => item.products?.shop_id === profile?.shopId
         || databaseProducts.some(product => product.id === item.product_id && product.shopId === profile?.shopId))
@@ -2853,10 +2958,15 @@ function App() {
           <button className="account-profile-edit" type="button" aria-label="Modifier les informations personnelles" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}><FontAwesomeIcon icon={faPen} /></button>
         </section>
         {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="auth-confirmation google-phone-reminder" role="status"><p>Votre compte Google ne contient pas encore de numéro de téléphone. Ajoutez-en un pour faciliter vos commandes et livraisons.</p><button type="button" onClick={() => { setProfileSyncStatus('idle'); setAccountView('profile'); }}>Ajouter mon numéro</button></div>}
-        <section className="seller-activity-card"><div><p className="eyebrow">{profile.type === 'vendeur' ? 'Espace vendeur' : 'Développez votre activité'}</p><h2>{profile.type === 'vendeur' ? 'Votre boutique sur Soko TN' : 'Vous vendez sur Soko TN ?'}</h2><p>{profile.type === 'vendeur' ? 'Gérez vos produits, commandes et informations de boutique.' : 'Présentez vos produits et gérez vos commandes depuis votre espace vendeur.'}</p></div><button className="button button-primary" type="button" onClick={() => {
-          if (profile.type === 'vendeur') setAccountView('seller');
-          else { setProfile(null); resetAuthForm({ mode: 'register', type: 'vendeur' }); }
-        }}>{profile.type === 'vendeur' ? 'Gérer ma boutique' : 'Créer ma boutique'}<FontAwesomeIcon icon={faArrowRight} /></button></section>
+        <section className={`seller-activity-card${profile.type === 'vendeur' ? ' is-seller' : ''}`}>
+          <span className="seller-activity-mark">{profile.shopLogo ? <img src={profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
+          <div><p className="eyebrow">{profile.type === 'vendeur' ? 'Espace vendeur' : 'Développez votre activité'}</p><h2>{profile.type === 'vendeur' ? profile.shopName || 'Votre boutique SokoTN' : 'Vous vendez sur Soko TN ?'}</h2><p>{profile.type === 'vendeur' ? 'Accédez à vos produits, commandes, stories et réglages de boutique.' : 'Présentez vos produits et gérez vos commandes depuis votre espace vendeur.'}</p></div>
+          <div className="seller-activity-actions"><button className="button button-primary" type="button" onClick={() => {
+            if (profile.type === 'vendeur') setAccountView('seller');
+            else { setProfile(null); resetAuthForm({ mode: 'register', type: 'vendeur' }); }
+          }}>{profile.type === 'vendeur' ? 'Gérer ma boutique' : 'Créer ma boutique'}<FontAwesomeIcon icon={faArrowRight} /></button>
+          {profile.type === 'vendeur' && <button className="button button-outline" type="button" onClick={() => openStore(profile.shopId)}>Voir ma vitrine</button>}</div>
+        </section>
         {accountMenuGroups.map(group => <section className="account-menu-section" key={group.title}><h2>{group.title}</h2><div className="account-menu-card">{group.items.map(item => <button className="account-menu-row" type="button" key={item.id} onClick={() => { setProfileSyncStatus('idle'); setProfilePhotoPreview(''); setAccountView(item.id); }}><span className="account-menu-icon"><FontAwesomeIcon icon={item.icon} /></span><span className="account-menu-copy"><strong>{item.title}</strong><small>{item.description}</small></span><FontAwesomeIcon className="account-menu-chevron" icon={faChevronRight} /></button>)}</div></section>)}
         <footer className="account-page-footer"><button className="account-logout-button" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} />Se déconnecter</button><small>SokoTN · Version 1.0.0</small></footer>
       </>}
@@ -2991,7 +3101,9 @@ function App() {
 
       <section className="seller-ai-settings" id="seller-inbox"><div><p className="eyebrow">Messagerie et assistant</p><h3>{profile.shopAI?.enabled ? 'Assistant automatique activé' : 'Activez les réponses automatiques'}</h3><p>Renseignez vos produits, délais, règles de paiement et politiques dans la modification du profil. Ces informations alimentent les réponses de la boutique.</p></div><button className="button button-outline" type="button" onClick={() => { setAccountView('profile'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Configurer l’assistant</button><button className="button button-outline" type="button" onClick={() => navigate('#/messages')}>Ouvrir la messagerie<FontAwesomeIcon icon={faArrowRight} /></button></section>
 
-        <form className="story-publish" id="seller-stories" onSubmit={event => publishStory(event, { supabase, profile, databaseProducts, setNotice, readStoryPhoto, imageSource, categoryImages, setStories })}><div className="story-form-heading"><span className="story-form-icon"><FontAwesomeIcon icon={faWandMagicSparkles} /></span><div><h3>Publier une story</h3><small>Partagez une nouveauté de votre boutique.</small></div></div><label>Photo de la story<input name="photo" type="file" accept="image/*" /><small>Image compressée automatiquement. Maximum 8 Mo.</small></label><label>Message court<input name="text" maxLength="100" placeholder="Ex. Nouveau stock disponible" /></label><label>Produit associé<select name="product"><option value="">Choisir un produit (facultatif si photo)</option>{databaseProducts.filter(item => item.shopId === profile.shopId).map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><button className="button button-primary" type="submit"><FontAwesomeIcon icon={faPlus} /> Publier la story</button></form>
+        <section className="seller-stories-management" id="seller-stories"><div><p className="eyebrow">Partagez vos nouveautés</p><h3>Stories de la boutique</h3><p>Préparez vos photos ou vidéos, ajustez le cadrage et le texte, puis consultez les interactions.</p></div><button className="button button-primary" type="button" onClick={() => setStoryComposerOpen(true)}><FontAwesomeIcon icon={faPlus} /> Créer une story</button>
+          {ownStoryGroup.length ? <button className="seller-stories-current" type="button" onClick={() => openStoriesFor(ownStoryGroup[0])}><span className="seller-stories-thumb">{ownStoryGroup.at(-1).mediaType === 'video' ? <video src={ownStoryGroup.at(-1).image} muted playsInline /> : <img src={imageSource(ownStoryGroup.at(-1).image, 160)} alt="" />}</span><span><strong>{ownStoryGroup.length} story{ownStoryGroup.length === 1 ? '' : 's'} active{ownStoryGroup.length === 1 ? '' : 's'}</strong><small>Consulter les vues, j’aime et favoris</small></span><FontAwesomeIcon icon={faArrowRight} /></button> : <p className="seller-stories-empty">Votre première story apparaîtra ici après publication.</p>}
+        </section>
 
         <form className="seller-product-form" id="seller-products" key={sellerProductEditing?.id || 'seller-product-new'} onSubmit={submitProduct}><h3>{sellerProductEditing ? 'Modifier le produit' : 'Publier un produit'}</h3><label>Nom du produit<input name="name" required defaultValue={sellerProductEditing?.name || ''} placeholder="Ex. Huile de palme (5 L)" /></label><div className="form-row"><label>Catégorie<select name="cat" defaultValue={sellerProductEditing?.cat || CATEGORIES[0].id}>{CATEGORIES.map(category => <option value={category.id} key={category.id}>{category.label}</option>)}</select></label><label>Prix actuel (FC)<input name="price" type="number" min="1" required defaultValue={sellerProductEditing?.price || ''} placeholder="Ex. 25000" /></label><label>Prix avant promotion<input name="originalPrice" type="number" min="1" defaultValue={sellerProductEditing?.originalPrice || ''} /></label><label>Fin de promotion<input name="promotionEndsAt" type="datetime-local" defaultValue={sellerProductEditing?.promotionEndsAt ? new Date(sellerProductEditing.promotionEndsAt).toISOString().slice(0,16) : ''} /></label><label>Stock<input name="stock" type="number" min="0" defaultValue={sellerProductEditing?.stock ?? 1} /></label></div><label>Description<textarea name="description" rows="3" defaultValue={sellerProductEditing?.desc || ''} placeholder="Présentez votre produit…" /></label><label>Photos supplémentaires<input name="images" type="file" accept="image/*" multiple /><small>{sellerProductEditing?.images?.length ? `${sellerProductEditing.images.length} photo(s) déjà enregistrée(s). Choisissez de nouveaux fichiers pour les remplacer.` : 'Ajoutez jusqu’à deux photos du produit. Maximum 8 Mo par photo.'}</small></label><fieldset className="delivery-choice"><legend>Délai de livraison affiché</legend><label><input type="radio" name="delivery" value="same" defaultChecked={sellerProductEditing?.delivery?.sameDay !== false} /> Le jour même</label><label><input type="radio" name="delivery" value="custom" defaultChecked={sellerProductEditing?.delivery?.sameDay === false} /> Délai estimé</label><input aria-label="Délai estimé en jours" name="min" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.min || 2} /><span>à</span><input aria-label="Délai maximum en jours" name="max" type="number" min="1" defaultValue={sellerProductEditing?.delivery?.max || 3} /><span>jours</span></fieldset><button className="button button-primary" type="submit">{sellerProductEditing ? 'Enregistrer les modifications' : 'Publier dans le catalogue'}</button>{sellerProductEditing && <button className="button button-outline" type="button" onClick={() => setSellerProductEditing(null)}>Annuler</button>}</form>
         <div className="seller-product-list" id="seller-inventory"><h3>Mon inventaire ({sellerProducts.length})</h3>{catalogStatus === 'loading' ? <p role="status">Chargement de l’inventaire…</p> : catalogStatus === 'error' ? <p role="alert">Impossible de charger l’inventaire. Vérifiez votre connexion et réessayez.</p> : sellerProducts.length ? sellerProducts.map(item => <form className="seller-inventory-item" key={item.id} onSubmit={event => saveSellerInventory(event, item)}><strong>{item.name}</strong><label>Prix (FC)<input name="price" type="number" min="1" step="1" required defaultValue={item.price} /></label><label>Stock<input name="stock" type="number" min="0" step="1" required defaultValue={item.stock ?? 0} /></label><div><button className="button button-outline" type="button" onClick={() => { setSellerProductEditing(item); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Modifier</button><button className="button button-outline" name="action" value="save" type="submit">Enregistrer</button><button className="inventory-archive" name="action" value="archive" type="submit">Archiver</button><button className="inventory-delete" name="action" value="delete" type="submit" aria-label={`Supprimer ${item.name}`}><FontAwesomeIcon icon={faTrash} /></button></div></form>) : <p>Aucun produit publié pour cette boutique. Ajoutez une offre avec le formulaire ci-dessus.</p>}</div>
@@ -3267,7 +3379,52 @@ function App() {
     {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'active' : ''} href={item.href}><span className="mobile-nav-icon"><FontAwesomeIcon icon={item.icon} />{item.id === 'panier' && cartCount > 0 && <b className="nav-count">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="nav-count">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {SelectedProductDialog()}
     {!isAuthenticationPage && !['compte', 'messages', 'boutique'].includes(route.page) && BuyerAssistant()}
-    {storyViewer && <div className="story-viewer" role="dialog" aria-modal="true" aria-label={`Story de ${storyViewer.shopName}`} onTouchStart={event => { storyTouchStartX.current = event.changedTouches[0].clientX; setStoryPaused(true); }} onTouchEnd={event => { const startX = storyTouchStartX.current; storyTouchStartX.current = null; setStoryPaused(false); if (startX !== null && Math.abs(event.changedTouches[0].clientX - startX) > 55) moveStory(event.changedTouches[0].clientX < startX ? 1 : -1); }}><div className="story-viewer-card"><div className={`story-progress${storyPaused ? ' paused' : ''}`}>{storyQueue.map((item, index) => <span className={index < activeStoryIndex ? 'done' : index === activeStoryIndex ? 'current' : ''} key={item.id}><i /></span>)}</div><header className="story-profile"><img src={imageSource(storyViewer.profilePhoto || storyViewer.image || categoryImages.services, 100)} alt="" /><strong>{storyViewer.shopName}</strong><button className="icon-button story-viewer-close" type="button" aria-label="Fermer la story" onClick={() => { setStoryViewer(null); setStoryPaused(false); }}><FontAwesomeIcon icon={faXmark} /></button></header><img className="story-photo" src={imageSource(storyViewer.image || categoryImages.services, 900)} alt={storyViewer.text || `Story de ${storyViewer.shopName}`} /><button className="story-prev-zone" type="button" aria-label="Story précédente" onClick={() => moveStory(-1)} /><button className="story-next-zone" type="button" aria-label="Story suivante" onClick={() => moveStory(1)} /><div className="story-actions"><p>{storyViewer.text}</p><button className="button button-primary" type="button" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) addToCart(item); }}>Ajouter au panier</button><button className="button button-outline favorite-button" type="button" aria-label="Ajouter aux favoris" onClick={() => { const item = products.find(product => product.id === storyViewer.productId) || products.find(product => product.shopId === storyViewer.shopId); if (item) toggleSaved(item); }}><FontAwesomeIcon icon={faHeart} /></button><button className="button button-outline" type="button" onClick={() => { const shopId = storyViewer.shopId; const story = storyViewer; setStoryViewer(null); openConversation(shopId, story); }}><FontAwesomeIcon icon={faCommentDots} /> Envoyer un message à la boutique</button></div></div></div>}
+    {storyComposerOpen && profile?.type === 'vendeur' && <StoryComposer
+      products={databaseProducts.filter(item => item.shopId === profile.shopId)}
+      busy={storyPublishing}
+      onClose={() => setStoryComposerOpen(false)}
+      onPublish={async draft => {
+        setStoryPublishing(true);
+        try {
+          return await publishStory(draft, { supabase, profile, databaseProducts, setNotice, setStories });
+        } finally {
+          setStoryPublishing(false);
+        }
+      }}
+    />}
+    {storyViewer && <StoryViewer
+      key={storyViewer.id}
+      story={storyViewer}
+      queue={storyQueue}
+      activeIndex={activeStoryIndex}
+      paused={storyPaused}
+      profile={profile}
+      supabase={supabase}
+      products={products}
+      displayCurrency={displayCurrency}
+      exchangeRate={USD_RATE}
+      imageSource={imageSource}
+      onClose={() => { setStoryViewer(null); setStoryPaused(false); }}
+      onMove={moveStory}
+      onOpenProduct={item => { setStoryViewer(null); openProduct(item); }}
+      onOpenStore={shopId => { setStoryViewer(null); openStore(shopId); }}
+      onToggleProductSaved={toggleSaved}
+      onReply={text => {
+        const story = storyViewer;
+        setStoryViewer(null);
+        openConversation(story.shopId, story);
+        setMessageDraft(text);
+      }}
+      onDelete={deleteStory}
+      onNotice={setNotice}
+      onTouchStart={event => { storyTouchStartX.current = event.changedTouches[0].clientX; setStoryPaused(true); }}
+      onTouchEnd={event => {
+        const startX = storyTouchStartX.current;
+        storyTouchStartX.current = null;
+        setStoryPaused(false);
+        if (startX !== null && Math.abs(event.changedTouches[0].clientX - startX) > 55) moveStory(event.changedTouches[0].clientX < startX ? 1 : -1);
+      }}
+    />}
     {splashPhase !== 'hidden' && <div className={`startup-splash ${splashPhase === 'closing' ? 'is-closing' : ''}`} role="status" aria-label="Ouverture de SokoTN"><div className="splash-orbit splash-orbit-one" /><div className="splash-orbit splash-orbit-two" /><img className="splash-logo" src={splashLogo} alt="SokoTN Online Shop" /><span className="splash-caption">LE MARCHÉ LOCAL</span><span className="splash-progress" /></div>}
     {notice && <div className="toast-message" role="status">{notice}</div>}
   </>;
