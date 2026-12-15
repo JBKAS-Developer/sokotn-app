@@ -3,8 +3,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faImage, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { supabase } from '../../lib/supabase.js';
-import { AUDIT_LABELS, DEFAULT_SETTINGS, formatDateTime, mergeSettings } from './adminConfig.js';
-import { Avatar, SectionHeader, StateBlock, rpc, useConfirm } from './adminKit.jsx';
+import { AUDIT_LABELS, DEFAULT_SETTINGS, mergeSettings, timeAgo } from './adminConfig.js';
+import { fullDate } from '../../lib/dates.js';
+import { Avatar, DataTable, Facts, Modal, SectionHeader, StateBlock, rpc, useConfirm } from './adminKit.jsx';
 import defaultLogo from '../../assets/sokotn-logo.png';
 
 export default function AdminSettings({ section }) {
@@ -162,6 +163,7 @@ function AuditLog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [hasMore, setHasMore] = useState(false);
+  const [opened, setOpened] = useState(null);
 
   async function load(before = null) {
     setLoading(true);
@@ -177,11 +179,23 @@ function AuditLog() {
   return <>
     <SectionHeader title="Journal d’audit" description="Toutes les actions de l’équipe d’administration. Ce journal ne peut être ni modifié ni effacé, même par un super administrateur."><button className="button button-outline button-sm" type="button" onClick={() => load()}>Actualiser</button></SectionHeader>
     <StateBlock loading={loading && !items.length} error={error} empty={!loading && !error && !items.length} emptyText="Aucune action d’administration pour le moment." onRetry={() => load()} />
-    {items.length > 0 && <ol className="admin-feed">{items.map(entry => <li key={entry.id} className="admin-feed-item">
-      <Avatar src={entry.actor_avatar} name={entry.actor_name} size={34} />
-      <div><strong>{entry.actor_name || 'Un administrateur'} {AUDIT_LABELS[entry.action] || entry.action}</strong><p>{describeDetails(entry) || '—'}</p></div>
-      <time dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time>
-    </li>)}</ol>}
+    {items.length > 0 && <DataTable rows={items} onOpen={setOpened} columns={[
+      { label: 'Administrateur', render: entry => <div className="admin-who"><Avatar src={entry.actor_avatar} name={entry.actor_name} size={32} /><div><strong>{entry.actor_name || 'Un administrateur'}</strong></div></div> },
+      { label: 'Action', render: entry => AUDIT_LABELS[entry.action] || entry.action },
+      { label: 'Détail', className: 'admin-col-text', render: entry => <span className="admin-clamp">{describeDetails(entry) || '—'}</span> },
+      { label: 'Date', render: entry => <time dateTime={entry.created_at} title={fullDate(entry.created_at)}>{timeAgo(entry.created_at)}</time> }
+    ]} />}
+    {opened && <Modal title={`${opened.actor_name || 'Un administrateur'} ${AUDIT_LABELS[opened.action] || opened.action}`} subtitle={fullDate(opened.created_at)} onClose={() => setOpened(null)}>
+      <Facts items={[
+        ['Administrateur', opened.actor_name || '—'],
+        ['Action', AUDIT_LABELS[opened.action] || opened.action],
+        ['Élément', opened.target_type ? `${opened.target_type} · ${opened.target_id || ''}` : '—'],
+        ['Date', fullDate(opened.created_at)]
+      ]} />
+      <h4>Détail</h4>
+      <p className="admin-event-body">{describeDetails(opened) || 'Aucun détail supplémentaire.'}</p>
+      {opened.details && Object.keys(opened.details).length > 0 && <pre className="admin-json">{JSON.stringify(opened.details, null, 2)}</pre>}
+    </Modal>}
     {hasMore && <div className="admin-pager"><button className="button button-outline button-sm" type="button" disabled={loading} onClick={() => load(items[items.length - 1].id)}>Voir plus</button></div>}
   </>;
 }

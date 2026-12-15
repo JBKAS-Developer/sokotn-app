@@ -1,6 +1,7 @@
 // Généré à partir de main.jsx : AccountPage, OrderHistory.
-import { useState } from 'react';
-import { faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faShieldHalved, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
+import { useEffect, useState } from 'react';
+import { friendlyDate } from '../lib/dates.js';
+import { faMotorcycle, faStarHalfStroke, faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faShieldHalved, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { disablePush, enablePush, getPushState, isPushSupported } from '../lib/push.js';
 import { supabase } from '../lib/supabase.js';
 import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, formatDeliveryZones, imageSource, money, normalizeDrcPhone, parseDeliveryZones, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
@@ -8,6 +9,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { CURRENCY_MODES, DEFAULT_RATE } from '../lib/currency.js';
 import { CATEGORIES } from '../../data.js';
 import KycUploads from '../components/auth/KycUploads.jsx';
+import SellerReviews from '../features/reviews/SellerReviews.jsx';
 import { AddressBook, CouponWallet, ReturnCenter, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
 import logo from '../assets/sokotn-logo.png';
 import { useApp } from '../app/AppContext.js';
@@ -49,6 +51,7 @@ export function AccountPage() {
     { id: 'stories', label: 'Stories', icon: faCamera },
     { id: 'coupons', label: 'Promotions', icon: faPercent },
     { id: 'returns', label: 'Retours', icon: faRotateLeft, count: pendingReturns.length || null },
+    { id: 'reviews', label: 'Avis clients', icon: faStarHalfStroke },
     { id: 'finance', label: 'Retraits', icon: faWallet },
     { id: 'kyc', label: 'Certification', icon: faIdCard },
     { id: 'shop', label: 'Paramètres boutique', icon: faGear }
@@ -442,13 +445,18 @@ export function AccountPage() {
             <section className="card certification-card">
               <div className={`certification-status is-${certification}`}><FontAwesomeIcon icon={certification === 'certified' ? faCircleCheck : faIdCard} /><div><strong>{certificationLabel}</strong><small>Les justificatifs sont transmis dans un espace privé et examinés par l’équipe SokoTN.</small></div></div>
               {certification !== 'certified' && <form className="stack" onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}>
-                <label>Numéro d’enregistrement (RCCM, ID nat.)<input name="businessId" required defaultValue={profile.shopBusinessId || ''} placeholder="Numéro ou référence officielle" /></label>
-                <KycUploads />
+                <div className="kyc-intro">
+                  <strong>Pourquoi se faire certifier ?</strong>
+                  <p>Le badge « Certifiée » montre aux clients que SokoTN a vérifié votre identité et votre activité. Pas besoin de RCCM ni de patente : une pièce d’identité courante suffit, avec une photo de votre activité.</p>
+                </div>
+                <KycUploads defaults={{ phone: profile.phone, name: profile.name }} />
+                <label>N° RCCM ou Id. Nat. <small className="muted-text">(facultatif)</small><input name="businessId" defaultValue={profile.shopBusinessId || ''} placeholder="Seulement si votre activité est enregistrée" /></label>
                 <button className="button button-primary" type="submit" disabled={certification === 'review'}>{certification === 'review' ? 'Examen en cours' : certification === 'rejected' ? 'Renvoyer les justificatifs' : 'Envoyer le dossier'}</button>
               </form>}
             </section>
           </>}
 
+          {sellerView === 'reviews' && <SellerReviews onNotice={setNotice} />}
           {sellerView === 'finance' && <SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} />}
           {sellerView === 'coupons' && <SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} />}
           {sellerView === 'returns' && <ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
@@ -571,27 +579,86 @@ export function AccountPage() {
   </div>;
 }
 
+const ORDER_STEPS = [
+  ['pending', 'Reçue'],
+  ['confirmed', 'Confirmée'],
+  ['preparing', 'En préparation'],
+  ['shipped', 'En route'],
+  ['delivered', 'Livrée']
+];
+
+// Étapes horodatées et codes de réception des commandes affichées.
+function useOrderTracking(orderIds, isBuyer) {
+  const [events, setEvents] = useState({});
+  const [codes, setCodes] = useState({});
+  const key = orderIds.join(',');
+  useEffect(() => {
+    if (!supabase || !key) return undefined;
+    let active = true;
+    const ids = key.split(',');
+    supabase.from('order_events').select('order_id, status, note, created_at').in('order_id', ids).order('id').then(({ data, error }) => {
+      if (!active || error) return;
+      const grouped = {};
+      for (const event of data || []) (grouped[event.order_id] ||= []).push(event);
+      setEvents(grouped);
+    });
+    if (isBuyer) {
+      supabase.from('order_delivery_codes').select('order_id, code').in('order_id', ids).then(({ data, error }) => {
+        if (active && !error) setCodes(Object.fromEntries((data || []).map(row => [row.order_id, row.code])));
+      });
+    }
+    return () => { active = false; };
+  }, [key, isBuyer]);
+  return { events, codes };
+}
+
 export function OrderHistory({ sellerOnly = false } = {}) {
-  const { databaseOrders, databaseProducts, databaseShops, itemBelongsToShop, navigate, openConversation, orderUpdatingId, ordersRefreshing, profile, refreshOrders, updateSellerOrderStatus } = useApp();
+  const { databaseOrders, databaseProducts, databaseShops, itemBelongsToShop, navigate, openConversation, openProduct, orderUpdatingId, ordersRefreshing, profile, refreshOrders, setNotice, updateSellerOrderStatus } = useApp();
   const visibleOrders = sellerOnly
     ? databaseOrders.filter(order => order.order_items?.some(item => itemBelongsToShop(item, profile?.shopId)))
     : databaseOrders;
-  const orderSteps = [
-    ['pending', 'Reçue'],
-    ['confirmed', 'Confirmée'],
-    ['preparing', 'Préparation'],
-    ['shipped', 'Expédiée'],
-    ['delivered', 'Livrée']
-  ];
-  const nextStatusLabels = {
-    pending: ['confirmed', 'Confirmer la commande'],
-    confirmed: ['preparing', 'Démarrer la préparation'],
-    preparing: ['shipped', 'Marquer comme expédiée'],
-    shipped: ['delivered', 'Confirmer la livraison']
-  };
+  const { events, codes } = useOrderTracking(visibleOrders.map(order => order.id), !sellerOnly);
+  const [panel, setPanel] = useState(null);
+  const [courier, setCourier] = useState({ name: '', phone: '' });
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState('');
+
   const paymentLabel = order => order.payment_method === 'cash'
     ? order.payment_status === 'paid' ? 'Payé en espèces' : 'Paiement cash à la livraison'
     : order.payment_status === 'paid' ? 'Payé par Mobile Money' : 'Mobile Money en attente';
+
+  async function run(orderId, action, success) {
+    setBusy(orderId);
+    try {
+      await action();
+      setPanel(null);
+      setCode('');
+      if (await refreshOrders() && success) setNotice(success);
+    } catch (error) {
+      setNotice(error.message || 'Action impossible pour le moment.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  const ship = order => run(order.id, async () => {
+    const { error } = await supabase.rpc('update_seller_order_status', { p_order_id: order.id, p_status: 'shipped', p_courier_name: courier.name.trim(), p_courier_phone: courier.phone.trim() });
+    if (error) throw error;
+  }, 'Commande remise au livreur : le client est prévenu.');
+
+  const confirmWithCode = order => run(order.id, async () => {
+    const { data, error } = await supabase.rpc('confirm_delivery_with_code', { p_order_id: order.id, p_code: code.trim() });
+    if (error) throw error;
+    if (!data) throw new Error('Code incorrect. Demandez au client le code à 4 chiffres affiché dans sa commande.');
+  }, 'Livraison confirmée. Merci !');
+
+  const buyerConfirm = order => {
+    if (!window.confirm('Confirmez-vous avoir reçu cette commande en bon état ?')) return;
+    void run(order.id, async () => {
+      const { error } = await supabase.rpc('buyer_confirm_delivery', { p_order_id: order.id });
+      if (error) throw error;
+    }, 'Réception confirmée. Vous pouvez laisser un avis.');
+  };
 
   return <section className="order-history">
     <div className="seller-content-head">
@@ -599,31 +666,74 @@ export function OrderHistory({ sellerOnly = false } = {}) {
       <button className="button button-outline button-sm" type="button" disabled={ordersRefreshing} onClick={refreshOrders}><FontAwesomeIcon icon={faRotateLeft} /> {ordersRefreshing ? 'Mise à jour…' : 'Actualiser'}</button>
     </div>
     {visibleOrders.length ? visibleOrders.map(order => {
-      const statusIndex = orderSteps.findIndex(([status]) => status === order.status);
-      const nextStatus = nextStatusLabels[order.status];
+      const statusIndex = ORDER_STEPS.findIndex(([status]) => status === order.status);
       const items = order.order_items || [];
+      const isSellerView = profile?.type === 'vendeur' && sellerOnly;
       const sellerOwnsEveryItem = profile?.type === 'vendeur' && items.length > 0 && items.every(item => itemBelongsToShop(item, profile.shopId));
+      const canAct = isSellerView && sellerOwnsEveryItem;
       const shopIds = [...new Set(items.map(item => item.products?.shop_id || databaseProducts.find(product => product.id === item.product_id)?.shopId).filter(Boolean))]
         .filter(shopId => profile?.type !== 'vendeur' || shopId !== profile.shopId);
+      const orderEvents = events[order.id] || [];
+      const stepDate = status => orderEvents.filter(event => event.status === status).at(-1)?.created_at;
+      const deliveryCode = codes[order.id];
+      const isBusy = busy === order.id || orderUpdatingId === order.id;
+      const reviewable = !isSellerView && order.status === 'delivered' ? items.map(item => databaseProducts.find(product => product.id === item.product_id)).filter(Boolean) : [];
       return <article className="card order-card" key={order.id}>
         <header className="order-card-head">
-          <div><strong>Commande #{order.id.slice(-8).toUpperCase()}</strong><small>{new Date(order.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></div>
+          <div><strong>Commande #{order.id.slice(-8).toUpperCase()}</strong><small>{friendlyDate(order.created_at, { withTime: true })}</small></div>
           <span className={`status-pill status-${order.status}`}>{ORDER_STATUS_LABELS[order.status] || order.status}</span>
         </header>
         <ul className="order-items">{items.map(item => <li key={item.id || `${item.product_id}-${item.product_name}`}><span>{item.product_name} <small>× {item.quantity}</small></span><span>{money(Number(item.unit_price_fc || 0) * Number(item.quantity || 0))}</span></li>)}</ul>
         {order.status === 'cancelled'
-          ? <p className="inline-alert">Cette commande a été annulée.</p>
-          : <ol className="order-timeline" aria-label="Progression de la commande">{orderSteps.map(([status, label], index) => <li className={index < statusIndex ? 'is-done' : index === statusIndex ? 'is-current' : ''} key={status} aria-current={order.status === status ? 'step' : undefined}><span>{index < statusIndex ? <FontAwesomeIcon icon={faCheck} /> : index + 1}</span><small>{label}</small></li>)}</ol>}
+          ? <p className="inline-alert">Cette commande a été annulée{stepDate('cancelled') ? ` (${friendlyDate(stepDate('cancelled'), { withTime: true })})` : ''}.</p>
+          : <ol className="order-timeline" aria-label="Progression de la commande">{ORDER_STEPS.map(([status, label], index) => <li className={index < statusIndex ? 'is-done' : index === statusIndex ? 'is-current' : ''} key={status} aria-current={order.status === status ? 'step' : undefined}><span>{index < statusIndex || order.status === 'delivered' ? <FontAwesomeIcon icon={faCheck} /> : index + 1}</span><small>{label}</small>{index <= statusIndex && stepDate(status) && <time dateTime={stepDate(status)}>{friendlyDate(stepDate(status), { withTime: true })}</time>}</li>)}</ol>}
+
+        {!isSellerView && deliveryCode && ['confirmed', 'preparing', 'shipped'].includes(order.status) && <div className={`delivery-code${order.status === 'shipped' ? ' is-active' : ''}`}>
+          <div><small>Code de réception</small><strong aria-label={`Code ${deliveryCode.split('').join(' ')}`}>{deliveryCode}</strong></div>
+          <p>Donnez ce code au livreur <b>seulement quand vous avez reçu votre colis</b> et vérifié son contenu.</p>
+        </div>}
+
+        {(order.courier_name || order.courier_phone) && order.status !== 'cancelled' && <div className="courier-card">
+          <span className="list-row-icon"><FontAwesomeIcon icon={faMotorcycle} /></span>
+          <div><small>Livreur</small><strong>{order.courier_name || 'Livreur de la boutique'}</strong>{order.courier_phone && <span>{order.courier_phone}</span>}</div>
+          {order.courier_phone && order.status === 'shipped' && <a className="button button-outline button-sm" href={`tel:${order.courier_phone.replace(/\s/g, '')}`}><FontAwesomeIcon icon={faPhone} /> Appeler</a>}
+        </div>}
+
         <dl className="order-meta">
-          <div><dt>Livraison</dt><dd>{[order.recipient_name, order.neighborhood, order.street_address].filter(Boolean).join(' · ') || '—'}</dd></div>
+          <div><dt>Livraison</dt><dd>{[order.recipient_name, order.neighborhood, order.street_address].filter(Boolean).join(' · ') || '—'}{order.landmark ? ` (${order.landmark})` : ''}</dd></div>
+          {isSellerView && <div><dt>Téléphone du client</dt><dd>{order.recipient_phone ? <a href={`tel:${order.recipient_phone.replace(/\s/g, '')}`}>{order.recipient_phone}</a> : '—'}</dd></div>}
           <div><dt>Paiement</dt><dd>{paymentLabel(order)}</dd></div>
           <div><dt>Total</dt><dd><strong>{money(order.total_fc)}</strong> <small>(dont livraison {money(order.shipping_fee_fc || 0)})</small></dd></div>
+          {order.status === 'delivered' && order.delivered_at && <div><dt>Livrée</dt><dd>{friendlyDate(order.delivered_at, { withTime: true })}{order.delivery_confirmed_by === 'code' ? ' · code vérifié' : order.delivery_confirmed_by === 'buyer' ? ' · confirmée par le client' : ''}</dd></div>}
         </dl>
-        {(shopIds.length > 0 || (profile?.type === 'vendeur' && nextStatus)) && <footer className="order-card-actions">
+
+        {canAct && panel?.id === order.id && panel.type === 'ship' && <form className="order-panel" onSubmit={event => { event.preventDefault(); void ship(order); }}>
+          <strong>Qui livre cette commande ?</strong>
+          <div className="form-grid">
+            <label>Nom du livreur<input value={courier.name} maxLength={80} onChange={event => setCourier(current => ({ ...current, name: event.target.value }))} placeholder="Ex. : Patrick (moto)" /></label>
+            <label>Téléphone du livreur<input type="tel" value={courier.phone} maxLength={30} onChange={event => setCourier(current => ({ ...current, phone: event.target.value }))} placeholder="+243 …" /></label>
+          </div>
+          <small className="muted-text">Le client reçoit ces informations pour suivre son colis. Facultatif si vous livrez vous-même.</small>
+          <div className="button-row"><button className="button button-primary button-sm" type="submit" disabled={isBusy}>{isBusy ? 'Envoi…' : 'Remettre au livreur'}</button><button className="button button-ghost button-sm" type="button" onClick={() => setPanel(null)}>Annuler</button></div>
+        </form>}
+
+        {canAct && panel?.id === order.id && panel.type === 'deliver' && <form className="order-panel" onSubmit={event => { event.preventDefault(); void confirmWithCode(order); }}>
+          <strong>Code de réception du client</strong>
+          <p className="muted-text">À la remise du colis, le client vous donne le code à 4 chiffres affiché dans sa commande.</p>
+          <input className="delivery-code-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{4}" maxLength={4} required value={code} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="••••" aria-label="Code à 4 chiffres" autoFocus />
+          <div className="button-row"><button className="button button-primary button-sm" type="submit" disabled={isBusy || code.length !== 4}>{isBusy ? 'Vérification…' : 'Confirmer la livraison'}</button><button className="button button-ghost button-sm" type="button" onClick={() => setPanel(null)}>Annuler</button></div>
+        </form>}
+
+        <footer className="order-card-actions">
           {shopIds.map(shopId => <button className="button button-outline button-sm" type="button" key={shopId} onClick={() => openConversation(shopId)}><FontAwesomeIcon icon={faCommentDots} /> Contacter {databaseShops.find(shop => shop.id === shopId)?.name || 'la boutique'}</button>)}
-          {profile?.type === 'vendeur' && sellerOwnsEveryItem && nextStatus && <button className="button button-primary button-sm" type="button" disabled={ordersRefreshing || orderUpdatingId === order.id} onClick={() => updateSellerOrderStatus(order.id, nextStatus[0])}>{orderUpdatingId === order.id ? 'Mise à jour…' : nextStatus[1]}</button>}
-          {profile?.type === 'vendeur' && !sellerOwnsEveryItem && nextStatus && <small className="muted-text">Cette commande contient des articles d’autres boutiques : son statut ne peut pas être modifié ici.</small>}
-        </footer>}
+          {canAct && order.status === 'pending' && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => updateSellerOrderStatus(order.id, 'confirmed')}>Confirmer la commande</button>}
+          {canAct && order.status === 'confirmed' && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => updateSellerOrderStatus(order.id, 'preparing')}>Démarrer la préparation</button>}
+          {canAct && order.status === 'preparing' && panel?.id !== order.id && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => { setCourier({ name: order.courier_name || '', phone: order.courier_phone || '' }); setPanel({ id: order.id, type: 'ship' }); }}><FontAwesomeIcon icon={faMotorcycle} /> Remettre au livreur</button>}
+          {canAct && order.status === 'shipped' && panel?.id !== order.id && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => { setCode(''); setPanel({ id: order.id, type: 'deliver' }); }}><FontAwesomeIcon icon={faCheck} /> Confirmer la livraison</button>}
+          {isSellerView && !sellerOwnsEveryItem && !['delivered', 'cancelled'].includes(order.status) && <small className="muted-text">Cette commande contient des articles d’autres boutiques : son statut ne peut pas être modifié ici.</small>}
+          {!isSellerView && order.status === 'shipped' && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => buyerConfirm(order)}><FontAwesomeIcon icon={faCheck} /> J’ai reçu ma commande</button>}
+          {reviewable.map(product => <button className="button button-outline button-sm" type="button" key={product.id} onClick={() => openProduct(product)}><FontAwesomeIcon icon={faStarHalfStroke} /> Noter « {product.name} »</button>)}
+        </footer>
       </article>;
     }) : <div className="empty-state"><span className="empty-state-icon"><FontAwesomeIcon icon={faClipboardList} /></span><h3>Aucune commande</h3><p>{sellerOnly ? 'Les commandes de votre boutique apparaîtront ici.' : 'Vos commandes apparaîtront ici après votre premier achat.'}</p>{!sellerOnly && <button className="button button-primary" type="button" onClick={() => navigate('#/catalogue')}>Découvrir le catalogue</button>}</div>}
   </section>;

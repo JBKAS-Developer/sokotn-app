@@ -7,8 +7,9 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { supabase } from '../../lib/supabase.js';
-import { ADMIN_SECTIONS, EVENT_FAMILIES, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
-import { Avatar, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
+import { ADMIN_SECTIONS, EVENT_FAMILIES, formatFc, timeAgo } from './adminConfig.js';
+import { Avatar, DataTable, Modal, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
+import { fullDate } from '../../lib/dates.js';
 import { SellerBadge } from '../../components/SellerMark.jsx';
 import './admin.css';
 
@@ -98,8 +99,8 @@ export function AdminPage() {
     <section className="admin-content">
       <Suspense fallback={<StateBlock loading />}>
         {current.id === 'tableau' && <AdminDashboard go={go} can={can} />}
-        {current.id === 'activite' && (route.sub ? <ActivityDetail id={route.sub} go={go} can={can} /> : <AdminActivity isSuper={adminAccess.isSuper} />)}
-        {current.id === 'notifications' && <AdminNotifications />}
+        {current.id === 'activite' && <><AdminActivity isSuper={adminAccess.isSuper} />{route.sub && <ActivityModal id={route.sub} go={go} can={can} onClose={() => navigate('#/admin/activite')} />}</>}
+        {current.id === 'notifications' && <AdminNotifications go={go} can={can} />}
         {current.id === 'kyc' && <AdminKyc onChange={refreshCounts} />}
         {MODERATION_SECTIONS.includes(current.id) && <AdminModeration section={current.id} can={can} sub={route.sub} onChange={refreshCounts} />}
         {current.id === 'equipe' && <AdminTeam />}
@@ -266,15 +267,11 @@ function AdminActivity({ isSuper }) {
     </div>}
     <div className="admin-chips">{families.map(item => <button key={item.id} type="button" className={family === item.id ? 'is-active' : ''} onClick={() => setFamily(item.id)}>{item.label}</button>)}</div>
     <StateBlock loading={loading && !items.length} error={error} empty={!loading && !error && !items.length} emptyText="Aucune activité pour l’instant." />
-    {items.length > 0 && <ol className="admin-feed">
-      {items.map(item => <li key={item.id}>
-        <button type="button" className={`admin-feed-item kind-${item.event_type.split('.')[0]}${item.isNew ? ' is-new' : ''}`} onClick={() => navigate(`#/admin/activite/${item.id}`)}>
-          <Avatar src={item.actor_avatar} name={item.actor_name || item.title} size={34} />
-          <div><strong>{item.title}</strong><p>{item.body}</p></div>
-          <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time>
-        </button>
-      </li>)}
-    </ol>}
+    {items.length > 0 && <DataTable rows={items} rowClassName={item => item.isNew ? 'is-new' : ''} onOpen={item => navigate(`#/admin/activite/${item.id}`)} columns={[
+      { label: 'Auteur', render: item => <div className="admin-who"><Avatar src={item.actor_avatar} name={item.actor_name || item.title} size={34} /><div><strong>{item.actor_name || 'Système'}</strong><small>{EVENT_FAMILIES.find(entry => entry.id === item.event_type)?.label || item.event_type}</small></div></div> },
+      { label: 'Action', className: 'admin-col-text', render: item => <><strong className="admin-plain">{item.title}</strong><span className="admin-clamp admin-sub">{item.body}</span></> },
+      { label: 'Date', render: item => <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time> }
+    ]} />}
     {hasMore && <div className="admin-pager"><button className="button button-outline button-sm" type="button" onClick={loadMore}>Voir plus</button></div>}
   </>;
 }
@@ -285,61 +282,84 @@ const TARGET_SECTION = {
   review: ['avis', 'reviews.moderate'], coupon: ['promos', 'shops.manage']
 };
 
-function ActivityDetail({ id, go, can }) {
+function useActivityEvent(id) {
+  return useRpc('admin_activity_event', { p_id: Number(id) }, [id]);
+}
+
+function ActivityModal({ id, go, can, onClose }) {
+  const { data, loading, error, reload } = useActivityEvent(id);
+  const family = data ? EVENT_FAMILIES.find(item => item.id === data.eventType)?.label || data.eventType : '';
+  return <Modal wide onClose={onClose} title={data?.title || 'Détail de l’action'} subtitle={data ? `${family} · ${fullDate(data.createdAt)}` : ''}>
+    {data ? <ActivityBody data={data} go={go} can={can} /> : <StateBlock loading={loading} error={error} onRetry={reload} />}
+  </Modal>;
+}
+
+function ActivityBody({ data, go, can }) {
   const { navigate, openStore } = useApp();
-  const { data, loading, error, reload } = useRpc('admin_activity_event', { p_id: Number(id) }, [id]);
-  const back = <button className="button button-ghost button-sm" type="button" onClick={() => navigate('#/admin/activite')}><FontAwesomeIcon icon={faArrowLeft} /> Toute l’activité</button>;
-  if (!data) return <>{back}<StateBlock loading={loading} error={error} onRetry={reload} /></>;
   const { actor, target } = data;
-  const family = EVENT_FAMILIES.find(item => item.id === data.eventType)?.label || data.eventType;
   const link = target && TARGET_SECTION[target.kind];
   return <>
-    {back}
-    <article className="admin-card admin-event">
-      <header><span className={`admin-event-kind kind-${data.eventType.split('.')[0]}`}>{family}</span><time dateTime={data.createdAt}>{formatDateTime(data.createdAt)} · {timeAgo(data.createdAt)}</time></header>
-      <h2>{data.title}</h2>
-      <p className="admin-event-body">{data.body}</p>
-      <div className="admin-event-grid">
-        <section>
-          <h3>Auteur de l’action</h3>
-          {actor ? <div className="admin-who"><Avatar src={actor.avatar} name={actor.name} size={44} /><div><strong>{actor.name || 'Sans nom'}{actor.shopId && <SellerBadge />}</strong><small>{actor.email}{actor.phone ? ` · ${actor.phone}` : ''}</small>{actor.shopName && <small>Boutique : {actor.shopName}</small>}{actor.blocked && <small className="danger-text">Compte bloqué</small>}</div></div> : <p className="admin-hint">Action automatique ou compte supprimé.</p>}
-          {actor && can('users.view') && <button className="button button-outline button-sm" type="button" onClick={() => navigate(`#/admin/utilisateurs/${actor.id}`)}>Voir la fiche du compte</button>}
-        </section>
-        <section>
-          <h3>Élément concerné</h3>
-          {target ? <div className="admin-who">{target.image ? <img className="admin-thumb" src={target.image} alt="" /> : null}<div><strong>{target.title}</strong><small>{target.subtitle}</small></div></div> : <p className="admin-hint">{data.targetId ? 'Cet élément a été supprimé depuis.' : 'Aucun élément lié.'}</p>}
-          <div className="button-row">
-            {target?.kind === 'shop' && <button className="button button-outline button-sm" type="button" onClick={() => openStore(target.id)}>Voir la vitrine</button>}
-            {link && can(link[1]) && <button className="button button-outline button-sm" type="button" onClick={() => go(target.kind === 'user' ? `utilisateurs/${target.id}` : link[0])}>Ouvrir « {ADMIN_SECTIONS.find(section => section.id === link[0])?.label} »</button>}
-          </div>
-        </section>
-      </div>
-      {data.related?.length > 0 && <section className="admin-event-related">
-        <h3>Autres actions récentes de ce compte</h3>
-        <ol className="admin-feed">{data.related.map(item => <li key={item.id}><button type="button" className="admin-feed-item" onClick={() => navigate(`#/admin/activite/${item.id}`)}><span /><div><strong>{item.title}</strong><p>{item.body}</p></div><time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time></button></li>)}</ol>
-      </section>}
-    </article>
+    {data.body && <p className="admin-event-body">{data.body}</p>}
+    <div className="admin-event-grid">
+      <section>
+        <h4>Auteur de l’action</h4>
+        {actor ? <div className="admin-who"><Avatar src={actor.avatar} name={actor.name} size={44} /><div><strong>{actor.name || 'Sans nom'}{actor.shopId && <SellerBadge />}</strong><small>{actor.email}{actor.phone ? ` · ${actor.phone}` : ''}</small>{actor.shopName && <small>Boutique : {actor.shopName}</small>}{actor.blocked && <small className="danger-text">Compte bloqué</small>}</div></div> : <p className="admin-hint">Action automatique ou compte supprimé.</p>}
+        {actor && can('users.view') && <button className="button button-outline button-sm" type="button" onClick={() => navigate(`#/admin/utilisateurs/${actor.id}`)}>Voir la fiche du compte</button>}
+      </section>
+      <section>
+        <h4>Élément concerné</h4>
+        {target ? <div className="admin-who">{target.image ? <img className="admin-thumb" src={target.image} alt="" /> : null}<div><strong>{target.title}</strong><small>{target.subtitle}</small></div></div> : <p className="admin-hint">{data.targetId ? 'Cet élément a été supprimé depuis.' : 'Aucun élément lié.'}</p>}
+        <div className="button-row">
+          {target?.kind === 'shop' && <button className="button button-outline button-sm" type="button" onClick={() => openStore(target.id)}>Voir la vitrine</button>}
+          {link && can(link[1]) && <button className="button button-outline button-sm" type="button" onClick={() => go(target.kind === 'user' ? `utilisateurs/${target.id}` : link[0])}>Ouvrir « {ADMIN_SECTIONS.find(section => section.id === link[0])?.label} »</button>}
+        </div>
+      </section>
+    </div>
+    {data.related?.length > 0 && <section className="admin-modal-section">
+      <h4>Autres actions récentes de ce compte</h4>
+      <ol className="admin-feed is-flat">{data.related.map(item => <li key={item.id}><button type="button" className="admin-feed-item" onClick={() => navigate(`#/admin/activite/${item.id}`)}><span /><div><strong>{item.title}</strong><p>{item.body}</p></div><time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time></button></li>)}</ol>
+    </section>}
   </>;
 }
 
+function EventInNotification({ id, go, can }) {
+  const { data, loading, error, reload } = useActivityEvent(id);
+  if (!data) return <StateBlock loading={loading} error={error} onRetry={reload} />;
+  return <ActivityBody data={data} go={go} can={can} />;
+}
+
 /* ------------------------------ Mes notifications ------------------------------ */
-function AdminNotifications() {
+const NOTIFICATION_KINDS = { admin: 'Activité', kyc: 'KYC', payout: 'Retrait', moderation: 'Modération', order: 'Commande', review: 'Avis' };
+
+function AdminNotifications({ go, can }) {
   const { databaseNotifications, markNotificationsRead, navigate } = useApp();
   const [filter, setFilter] = useState('all');
-  const list = (databaseNotifications || []).filter(item => filter === 'all' || (filter === 'unread' ? !item.read_at : item.kind === 'admin'));
-  const unread = (databaseNotifications || []).filter(item => !item.read_at);
+  const [openId, setOpenId] = useState(null);
+  const all = databaseNotifications || [];
+  const list = all.filter(item => filter === 'all' || (filter === 'unread' ? !item.read_at : item.kind === 'admin'));
+  const unread = all.filter(item => !item.read_at);
+  const opened = all.find(item => item.id === openId);
+
+  function open(item) {
+    setOpenId(item.id);
+    if (!item.read_at) markNotificationsRead([item.id]);
+  }
+
   return <>
-    <SectionHeader title="Mes notifications" description="Toutes les notifications de votre compte, y compris celles de l’activité. Touchez-en une pour voir le détail.">
+    <SectionHeader title="Mes notifications" description="Toutes les notifications de votre compte, y compris celles de l’activité. Ouvrez les détails pour tout voir.">
       {unread.length > 0 && <button className="button button-outline button-sm" type="button" onClick={() => markNotificationsRead(unread.map(item => item.id))}>Tout marquer comme lu</button>}
     </SectionHeader>
     <div className="admin-chips">{[{ id: 'all', label: 'Toutes' }, { id: 'unread', label: `Non lues${unread.length ? ` (${unread.length})` : ''}` }, { id: 'admin', label: 'Activité' }].map(item => <button key={item.id} type="button" className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
     <StateBlock empty={!list.length} emptyText="Aucune notification." />
-    {list.length > 0 && <ol className="admin-feed">{list.map(item => <li key={item.id}>
-      <button type="button" className={`admin-feed-item${item.read_at ? '' : ' is-unread'}`} onClick={() => { markNotificationsRead([item.id]); navigate(item.kind === 'admin' && item.link ? item.link : `#/notifications/${item.id}`); }}>
-        <span className="admin-notif-icon"><FontAwesomeIcon icon={item.kind === 'admin' ? faBolt : faBell} /></span>
-        <div><strong>{item.title}</strong><p>{item.body}</p></div>
-        <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time>
-      </button>
-    </li>)}</ol>}
+    {list.length > 0 && <DataTable rows={list} rowClassName={item => item.read_at ? '' : 'is-unread'} onOpen={open} columns={[
+      { label: 'Notification', className: 'admin-col-text', render: item => <div className="admin-who"><span className="admin-notif-icon"><FontAwesomeIcon icon={item.kind === 'admin' ? faBolt : faBell} /></span><div><strong>{item.title}</strong><small className="admin-clamp">{item.body}</small></div></div> },
+      { label: 'Type', render: item => NOTIFICATION_KINDS[item.kind] || 'Information' },
+      { label: 'Reçue', render: item => <time dateTime={item.created_at} title={fullDate(item.created_at)}>{timeAgo(item.created_at)}</time> },
+      { label: 'État', render: item => item.read_at ? <span className="status-pill">Lue</span> : <span className="status-pill status-pending">Nouvelle</span> }
+    ]} />}
+    {opened && <Modal wide onClose={() => setOpenId(null)} title={opened.title} subtitle={`${NOTIFICATION_KINDS[opened.kind] || 'Information'} · reçue ${timeAgo(opened.created_at).replace(/^./, letter => letter.toLowerCase())} (${fullDate(opened.created_at)})`}
+      footer={opened.link && opened.kind !== 'admin' ? <button className="button button-primary" type="button" onClick={() => { setOpenId(null); navigate(opened.link); }}>Ouvrir <FontAwesomeIcon icon={faArrowRight} /></button> : null}>
+      {opened.event_id ? <EventInNotification id={opened.event_id} go={target => { setOpenId(null); go(target); }} can={can} /> : <p className="admin-event-body">{opened.body || 'Pas de détail supplémentaire.'}</p>}
+    </Modal>}
   </>;
 }

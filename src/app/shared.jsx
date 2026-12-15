@@ -94,11 +94,20 @@ export async function submitCertification(event, { supabase, profile, setNotice,
     return;
   }
   const form = new FormData(event.currentTarget);
-  const businessId = String(form.get('businessId') || '').trim();
+  const text = name => String(form.get(name) || '').trim();
+  const businessId = text('businessId');
   try {
-    const documents = ['kycFront', 'kycBack', 'kycSelfie'].map(name => [name, form.get(name)]);
-    if (documents.some(([, file]) => !(file instanceof File) || !file.size)) throw new Error('Ajoutez les trois documents demandés.');
+    const required = ['kycFront', 'kycSelfie', 'kycActivity'];
+    const optional = ['kycBack', 'kycPermit', 'kycResidence'];
+    const documents = [...required, ...optional].map(name => [name, form.get(name)]).filter(([, file]) => file instanceof File && file.size);
+    const missing = required.filter(name => !documents.some(([id]) => id === name));
+    if (missing.length) throw new Error('Ajoutez la photo de la pièce (recto), le selfie avec la pièce et une photo de votre activité.');
     if (documents.some(([, file]) => file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'application/pdf'].includes(file.type))) throw new Error('Chaque document doit être une image JPEG/PNG ou un PDF de 10 Mo maximum.');
+    if (!text('idNumber')) throw new Error('Indiquez le numéro de votre pièce d’identité.');
+    const momoNumber = normalizeDrcPhone(text('momoNumber'));
+    if (!momoNumber) throw new Error('Le numéro Mobile Money n’est pas un numéro congolais valide.');
+    const referencePhone = text('referencePhone');
+    if (referencePhone && !normalizeDrcPhone(referencePhone)) throw new Error('Le téléphone de la personne de référence n’est pas valide.');
     const documentPaths = [];
     for (const [label, file] of documents) {
       const path = `${profile.id}/${crypto.randomUUID()}/${label}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
@@ -106,9 +115,17 @@ export async function submitCertification(event, { supabase, profile, setNotice,
       if (uploadError) throw uploadError;
       documentPaths.push(path);
     }
+    const details = {
+      commune: text('commune'), quartier: text('quartier'), avenue: text('avenue'), landmark: text('landmark'),
+      momoOperator: text('momoOperator'), momoNumber, momoName: text('momoName'),
+      referenceName: text('referenceName'), referencePhone: referencePhone ? normalizeDrcPhone(referencePhone) : '', referenceRelation: text('referenceRelation')
+    };
     const { error } = await supabase.from('certification_requests').insert({
       shop_id: profile.shopId,
       business_id: businessId,
+      id_type: text('idType'),
+      id_number: text('idNumber'),
+      details,
       document_paths: documentPaths
     });
     if (error) throw error;

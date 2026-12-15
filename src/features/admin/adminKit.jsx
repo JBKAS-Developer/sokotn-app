@@ -141,10 +141,10 @@ export function DetailsButton({ onClick, label = 'Détails' }) {
 }
 
 // Tableau : chaque ligne a un bouton « Détails ». Sur téléphone, les lignes deviennent des fiches.
-export function DataTable({ columns, rows, onOpen, rowKey = row => row.id, detailsLabel }) {
+export function DataTable({ columns, rows, onOpen, rowKey = row => row.id, detailsLabel, rowClassName }) {
   return <div className="admin-table-wrap"><table className="admin-table is-stackable">
     <thead><tr>{columns.map(column => <th key={column.label} className={column.className}>{column.label}</th>)}<th className="admin-col-action"><span className="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>{rows.map(row => <tr key={rowKey(row)}>
+    <tbody>{rows.map(row => <tr key={rowKey(row)} className={rowClassName?.(row) || undefined}>
       {columns.map(column => <td key={column.label} data-label={column.label} className={column.className}>{column.render(row)}</td>)}
       <td className="admin-col-action"><DetailsButton label={detailsLabel} onClick={() => onOpen(row)} /></td>
     </tr>)}</tbody>

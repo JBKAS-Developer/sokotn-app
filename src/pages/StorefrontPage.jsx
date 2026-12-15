@@ -2,12 +2,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faArrowDown, faBullhorn, faCheck, faCircleCheck, faCommentDots, faLocationDot, faMagnifyingGlass, faMoneyBillWave,
+  faArrowDown, faBoxOpen, faBullhorn, faCalendarCheck, faCheck, faCircleCheck, faCommentDots, faLocationDot, faMagnifyingGlass, faMoneyBillWave,
   faPen, faPhone, faShieldHalved, faStore, faTruckFast, faUserPlus, faWandMagicSparkles
 } from '@fortawesome/free-solid-svg-icons';
 import { CATEGORIES } from '../../data.js';
 import { MENU_CATEGORIES, money, openStreetMapEmbed } from '../app/shared.jsx';
 import { useApp } from '../app/AppContext.js';
+import { supabase } from '../lib/supabase.js';
 import { SellerAvatarMark } from '../components/SellerMark.jsx';
 import { ProductGrid, SectionHeading } from '../components/ui.jsx';
 import { normalizeStorefront, storefrontView } from '../features/storefront/storefront.js';
@@ -53,6 +54,16 @@ export function StorefrontPage() {
   }, [isOwnStore, storefrontEditing, draft, savedSettings]);
 
   useEffect(() => { setCategory('all'); setQuery(''); }, [route.id]);
+
+  // Indicateurs de confiance : note des clients, commandes livrées, ancienneté.
+  const [trust, setTrust] = useState(null);
+  useEffect(() => {
+    if (!supabase || !shop?.id) return undefined;
+    let active = true;
+    setTrust(null);
+    supabase.rpc('get_shop_trust', { p_shop: shop.id }).then(({ data, error }) => { if (active && !error) setTrust(data || null); });
+    return () => { active = false; };
+  }, [shop?.id]);
 
   if (!shop) {
     if (catalogStatus === 'loading') return <div className="page-container content-page"><div className="empty-state" role="status"><p>Chargement de la boutique…</p></div></div>;
@@ -133,6 +144,24 @@ export function StorefrontPage() {
     </nav>
 
     <div className="page-container storefront-content">
+      {trust && <section className="storefront-confidence" aria-label="Confiance">
+        <div className="storefront-confidence-score">
+          <strong>{trust.reviewCount ? Number(trust.rating).toFixed(1).replace('.', ',') : '—'}</strong>
+          <span className="stars" aria-hidden="true">{'★'.repeat(Math.round(trust.rating || 0))}{'☆'.repeat(5 - Math.round(trust.rating || 0))}</span>
+          <small>{trust.reviewCount ? `${trust.reviewCount} avis vérifié${trust.reviewCount > 1 ? 's' : ''}` : 'Pas encore d’avis'}</small>
+        </div>
+        {trust.reviewCount > 0 && <div className="storefront-confidence-bars">{[5, 4, 3, 2, 1].map(star => {
+          const count = Number(trust.breakdown?.[star] || 0);
+          return <div key={star}><span>{star} ★</span><i><b style={{ width: `${Math.round(count / trust.reviewCount * 100)}%` }} /></i><small>{count}</small></div>;
+        })}</div>}
+        <ul className="storefront-confidence-facts">
+          <li><FontAwesomeIcon icon={faBoxOpen} /><span><b>{trust.deliveredOrders}</b> commande{trust.deliveredOrders > 1 ? 's' : ''} livrée{trust.deliveredOrders > 1 ? 's' : ''}</span></li>
+          {trust.replyRate != null && <li><FontAwesomeIcon icon={faCommentDots} /><span>Répond à <b>{trust.replyRate} %</b> des avis</span></li>}
+          <li><FontAwesomeIcon icon={faCalendarCheck} /><span>Sur SokoTN depuis {new Date(trust.memberSince).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</span></li>
+          <li className={trust.certified ? 'is-ok' : ''}><FontAwesomeIcon icon={trust.certified ? faCircleCheck : faShieldHalved} /><span>{trust.certified ? 'Identité vérifiée par SokoTN' : 'Identité pas encore vérifiée'}</span></li>
+        </ul>
+      </section>}
+
       <div className="storefront-trust">
         <span><FontAwesomeIcon icon={faTruckFast} /><b>Livraison</b><small>{deliveryZones.length ? `${deliveryZones.length} quartier(s) desservi(s)` : shop.location || 'Goma'}</small></span>
         <span><FontAwesomeIcon icon={faMoneyBillWave} /><b>Paiement</b><small>{paymentMethods[0] || 'À convenir'}{paymentMethods.length > 1 ? ` +${paymentMethods.length - 1}` : ''}</small></span>

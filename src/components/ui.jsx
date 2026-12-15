@@ -9,9 +9,11 @@ import { CATEGORIES } from '../../data.js';
 import logo from '../assets/sokotn-logo.png';
 import { DEFAULT_RATE } from '../lib/currency.js';
 import { useApp } from '../app/AppContext.js';
+import { friendlyDate } from '../lib/dates.js';
 
 export function ProductCard({ product, compact = false }) {
-  const { addToCart, deliveryLabel, openProduct, openStore, productEquivalent, productPrice, saved, toggleSaved } = useApp();
+  const { addToCart, deliveryLabel, openProduct, openStore, productEquivalent, productPrice, productRatings, saved, toggleSaved } = useApp();
+  const rating = productRatings?.[product.id];
   const sameDay = product.delivery?.sameDay;
   const unavailable = product.stock != null ? Number(product.stock) <= 0 : Boolean(supabase);
   const lowStock = !unavailable && product.stock != null && Number(product.stock) < 5;
@@ -40,6 +42,7 @@ export function ProductCard({ product, compact = false }) {
           {product.certified && <FontAwesomeIcon className="product-shop-verified" icon={faCircleCheck} title="Boutique certifiée" />}
         </button>
         <button className="product-name" type="button" onClick={() => openProduct(product)}>{product.name}</button>
+        {rating?.count > 0 && <p className="product-rating" aria-label={`Note ${rating.rating.toFixed(1)} sur 5, ${rating.count} avis`}><span aria-hidden="true">★</span> {rating.rating.toFixed(1).replace('.', ',')} <small>({rating.count} avis)</small></p>}
         <p className={`product-delivery${sameDay ? ' is-fast' : ''}`}><FontAwesomeIcon icon={sameDay ? faBolt : faTruckFast} />{deliveryLabel(product)}</p>
         <div className="product-footer">
           <div className="product-price">
@@ -180,7 +183,7 @@ export function CategoryDrawer() {
 }
 
 export function SelectedProductDialog() {
-  const { addToCart, databaseShops, deliveryLabel, displayCurrency, openConversation, openStore, productEquivalent, productImages, productPrice, productReviews, profile, reviewComment, reviewEligibility, reviewRating, reviewStatus, reviewSubmitting, saved, selectedImageIndex, selectedProduct, sellerChat, sellerQuestion, sellerReply, setReviewComment, setReviewRating, setSelectedImageIndex, setSelectedProduct, setSellerChat, setSellerQuestion, setSellerReply, submitProductReview, toggleSaved } = useApp();
+  const { addToCart, databaseShops, deliveryLabel, displayCurrency, openConversation, openStore, productEquivalent, productImages, productPrice, productReviews, profile, reviewComment, reviewEligibility, reviewPhotos, reviewRating, reviewStatus, reviewSubmitting, addReviewPhoto, setReviewPhotos, saved, selectedImageIndex, selectedProduct, sellerChat, sellerQuestion, sellerReply, setReviewComment, setReviewRating, setSelectedImageIndex, setSelectedProduct, setSellerChat, setSellerQuestion, setSellerReply, submitProductReview, toggleSaved } = useApp();
   if (!selectedProduct) return null;
   const shop = databaseShops.find(item => item.id === selectedProduct.shopId);
   const unavailable = selectedProduct.stock != null ? Number(selectedProduct.stock) <= 0 : Boolean(supabase);
@@ -230,10 +233,21 @@ export function SelectedProductDialog() {
           {supabase && reviewStatus === 'loading' && <p className="muted-text" role="status">Chargement des avis…</p>}
           {supabase && reviewStatus === 'error' && <p className="muted-text" role="alert">Les avis ne sont pas accessibles pour le moment.</p>}
           {supabase && reviewStatus === 'ready' && !productReviews.length && <p className="muted-text">Aucun avis pour l’instant. Seuls les clients ayant reçu ce produit peuvent en laisser un.</p>}
-          {productReviews.length > 0 && <div className="review-list">{productReviews.map(review => <article className="review" key={review.id}>{(review.author_name || review.author_avatar) && <div className="review-author"><span className="avatar-xs">{review.author_avatar ? <img src={review.author_avatar} alt="" loading="lazy" /> : (review.author_name || 'C').slice(0, 1)}</span><strong>{review.author_name || 'Client SokoTN'}</strong></div>}<div><span className="stars" aria-label={`${review.rating} sur 5`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><small>Achat vérifié · {new Date(review.created_at).toLocaleDateString('fr-FR')}</small></div>{review.comment && <p>{review.comment}</p>}</article>)}</div>}
+          {productReviews.length > 0 && <div className="review-list">{productReviews.map(review => <article className="review" key={review.id}>
+            <div className="review-author"><span className="avatar-xs">{review.author_avatar ? <img src={review.author_avatar} alt="" loading="lazy" /> : (review.author_name || 'C').slice(0, 1)}</span><strong>{review.author_name || 'Client SokoTN'}</strong><span className="review-verified"><FontAwesomeIcon icon={faCircleCheck} /> Achat vérifié</span></div>
+            <div><span className="stars" aria-label={`${review.rating} sur 5`}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span><small>{friendlyDate(review.created_at)}</small></div>
+            {review.comment && <p>{review.comment}</p>}
+            {review.photo_urls?.length > 0 && <div className="review-photos">{review.photo_urls.map(url => <a key={url} href={url} target="_blank" rel="noopener noreferrer"><img src={url} alt="Photo du client" loading="lazy" /></a>)}</div>}
+            {review.seller_reply && <div className="review-reply"><strong><FontAwesomeIcon icon={faStore} /> Réponse de {review.shop_name || 'la boutique'}</strong><p>{review.seller_reply}</p>{review.seller_replied_at && <small>{friendlyDate(review.seller_replied_at)}</small>}</div>}
+          </article>)}</div>}
           {supabase && profile?.type === 'client' && reviewEligibility && reviewStatus === 'ready' && <form className="review-form stack" onSubmit={submitProductReview}>
             <label>Votre note<select value={reviewRating} onChange={event => setReviewRating(Number(event.target.value))}><option value="5">★★★★★ Excellent</option><option value="4">★★★★ Très bien</option><option value="3">★★★ Correct</option><option value="2">★★ Décevant</option><option value="1">★ Mauvais</option></select></label>
-            <label>Votre commentaire<textarea maxLength="1000" rows="3" value={reviewComment} onChange={event => setReviewComment(event.target.value)} placeholder="Partagez votre expérience…" /></label>
+            <label>Votre commentaire<textarea maxLength="1000" rows="3" value={reviewComment} onChange={event => setReviewComment(event.target.value)} placeholder="Qualité, conformité aux photos, livraison…" /></label>
+            <div className="review-photo-picker">
+              {reviewPhotos.map((photo, index) => <span key={index} className="review-photo-preview"><img src={photo} alt={`Photo ${index + 1}`} /><button type="button" aria-label="Retirer la photo" onClick={() => setReviewPhotos(current => current.filter((_, position) => position !== index))}><FontAwesomeIcon icon={faXmark} /></button></span>)}
+              {reviewPhotos.length < 3 && <label className="review-photo-add"><FontAwesomeIcon icon={faPlus} /><span>Ajouter une photo</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void addReviewPhoto(file); }} /></label>}
+            </div>
+            <small className="muted-text">Jusqu’à 3 photos du produit reçu. Elles aident les autres clients.</small>
             <button className="button button-primary" type="submit" disabled={reviewSubmitting}>{reviewSubmitting ? 'Publication…' : 'Publier mon avis'}</button>
           </form>}
         </section>

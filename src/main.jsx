@@ -109,6 +109,8 @@ function App() {
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewPhotos, setReviewPhotos] = useState([]);
+  const [productRatings, setProductRatings] = useState({});
   const [reviewRefresh, setReviewRefresh] = useState(0);
   const [sellerProductEditing, setSellerProductEditing] = useState(null);
   const [productSubmitting, setProductSubmitting] = useState(false);
@@ -941,6 +943,16 @@ function App() {
   }
 
   const products = databaseProducts;
+  const productIdsKey = databaseProducts.map(product => product.id).join(',');
+  useEffect(() => {
+    if (!supabase || !productIdsKey) return undefined;
+    let active = true;
+    supabase.rpc('get_product_ratings', { p_products: productIdsKey.split(',') }).then(({ data, error }) => {
+      if (!active || error) return;
+      setProductRatings(Object.fromEntries((data || []).map(row => [row.product_id, { rating: Number(row.rating), count: Number(row.review_count) }])));
+    });
+    return () => { active = false; };
+  }, [productIdsKey, reviewRefresh]);
   const productImages = product => [...new Set([product.image, ...(product.images || [])].filter(image => typeof image === 'string' && image.length > 0))];
   const visibleStories = stories
     .filter(story => Date.now() - (story.createdAt || 0) < 24 * 60 * 60 * 1000)
@@ -1092,6 +1104,16 @@ function App() {
     } catch (error) {
       console.error('Impossible de supprimer cette story.', error);
       setNotice(error.message || 'Impossible de supprimer cette story.');
+    }
+  }
+
+  async function addReviewPhoto(file) {
+    try {
+      if (reviewPhotos.length >= 3) throw new Error('3 photos maximum par avis.');
+      const dataUrl = await readStoryPhoto(file);
+      if (dataUrl) setReviewPhotos(current => [...current, dataUrl].slice(0, 3));
+    } catch (error) {
+      setNotice(error.message);
     }
   }
 
@@ -1624,14 +1646,25 @@ function App() {
 
     setReviewSubmitting(true);
     try {
+      // Photos de l'avis : compressées, puis envoyées dans le dossier de l'auteur.
+      const photoUrls = [];
+      for (const dataUrl of reviewPhotos.slice(0, 3)) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const path = `${profile.id}/${crypto.randomUUID()}.jpg`;
+        const { error: uploadError } = await supabase.storage.from('review-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+        if (uploadError) throw uploadError;
+        photoUrls.push(supabase.storage.from('review-photos').getPublicUrl(path).data.publicUrl);
+      }
       const { error } = await supabase.from('product_reviews').insert({
         product_id: selectedProduct.id,
         order_id: reviewEligibility,
         buyer_id: profile.id,
         rating: reviewRating,
-        comment
+        comment,
+        ...(photoUrls.length ? { photo_urls: photoUrls } : {})
       });
       if (error) throw error;
+      setReviewPhotos([]);
       setReviewComment('');
       setReviewRating(5);
       setReviewRefresh(value => value + 1);
@@ -2381,6 +2414,10 @@ function App() {
     removeFromCart,
     resetAuthForm,
     reviewComment,
+    reviewPhotos,
+    setReviewPhotos,
+    addReviewPhoto,
+    productRatings,
     reviewEligibility,
     reviewRating,
     reviewStatus,

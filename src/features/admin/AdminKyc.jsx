@@ -7,7 +7,9 @@ import { formatDateTime, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, FilterChips, Modal, SectionHeader, StateBlock, rpc, useConfirm, useRpc } from './adminKit.jsx';
 import { SellerAvatarMark, SellerBadge } from '../../components/SellerMark.jsx';
 
-const DOC_LABELS = { kycFront: 'Pièce d’identité · recto', kycBack: 'Pièce d’identité · verso', kycSelfie: 'Selfie avec la pièce' };
+const DOC_LABELS = { kycFront: 'Pièce d’identité · recto', kycBack: 'Pièce d’identité · verso', kycSelfie: 'Selfie avec la pièce', kycActivity: 'Photo de l’activité', kycPermit: 'Patente / autorisation / RCCM', kycResidence: 'Attestation de résidence' };
+const ID_LABELS = { voter_card: 'Carte d’électeur', passport: 'Passeport', driving_licence: 'Permis de conduire', refugee_card: 'Carte de réfugié / déplacé', service_card: 'Carte de service / étudiant', loss_certificate: 'Attestation de perte' };
+const OPERATOR_LABELS = { mpesa: 'M-Pesa', airtel: 'Airtel Money', orange: 'Orange Money', africell: 'Afrimoney' };
 const STATUS = { review: ['À vérifier', 'status-pending'], approved: ['Acceptée', 'status-delivered'], rejected: ['Refusée', 'status-cancelled'] };
 
 function docLabel(path, index) {
@@ -43,7 +45,7 @@ export default function AdminKyc({ onChange }) {
   const columns = [
     { label: 'Boutique', render: request => <div className="admin-who"><Avatar src={request.shop_logo} name={request.shop_name} /><div><strong>{request.shop_name}<SellerBadge /></strong><small>{request.shop_location || 'Boutique'}</small></div></div> },
     { label: 'Titulaire', render: request => <><strong className="admin-plain">{request.owner_name || '—'}</strong><small className="admin-sub">{request.owner_email}</small></> },
-    { label: 'RCCM', render: request => request.business_id || '—' },
+    { label: 'Pièce', render: request => <>{ID_LABELS[request.id_type] || (request.business_id ? 'RCCM' : '—')}<small className="admin-sub">{request.id_number || request.business_id || ''}</small></> },
     { label: 'Pièces', render: request => `${(request.document_paths || []).length} fichier${(request.document_paths || []).length > 1 ? 's' : ''}` },
     { label: 'Envoyé', render: request => <>{formatDateTime(request.created_at)}<small className="admin-sub">{timeAgo(request.created_at)}</small></> },
     { label: 'Statut', render: request => { const [label, className] = STATUS[request.status] || [request.status, '']; return <><span className={`status-pill ${className}`}>{label}</span>{request.status !== 'review' && <small className="admin-sub">{request.emailed_at ? 'E-mail envoyé' : 'E-mail en attente'}</small>}</>; } }
@@ -110,7 +112,11 @@ function KycModal({ request, onClose, onDone, onView }) {
         <dt>Titulaire du compte</dt><dd>{request.owner_name || '—'}</dd>
         <dt>E-mail</dt><dd>{request.owner_email}</dd>
         <dt>Téléphone</dt><dd>{request.owner_phone || '—'}</dd>
-        <dt>N° d’entreprise / RCCM</dt><dd>{request.business_id || 'Non renseigné'}</dd>
+        <dt>Pièce d’identité</dt><dd>{ID_LABELS[request.id_type] || 'Non précisée (ancienne demande)'}{request.id_number ? ` · n° ${request.id_number}` : ''}</dd>
+        <dt>RCCM / Id. Nat.</dt><dd>{request.business_id || 'Aucun (facultatif)'}</dd>
+        {request.details?.quartier && <><dt>Adresse de l’activité</dt><dd>{[request.details.avenue, request.details.quartier, request.details.commune].filter(Boolean).join(', ')}{request.details.landmark ? ` · ${request.details.landmark}` : ''}</dd></>}
+        {request.details?.momoNumber && <><dt>Mobile Money</dt><dd>{OPERATOR_LABELS[request.details.momoOperator] || request.details.momoOperator} · {request.details.momoNumber}{request.details.momoName ? ` · au nom de ${request.details.momoName}` : ''}</dd></>}
+        {request.details?.referenceName && <><dt>Personne de référence</dt><dd>{request.details.referenceName}{request.details.referencePhone ? <> · <a href={`tel:${request.details.referencePhone}`}>{request.details.referencePhone}</a></> : ''}{request.details.referenceRelation ? ` (${request.details.referenceRelation})` : ''}</dd></>}
         <dt>Envoyé</dt><dd>{formatDateTime(request.created_at)} ({timeAgo(request.created_at)})</dd>
         {request.previous_requests > 0 && <><dt>Demandes précédentes</dt><dd>{request.previous_requests}</dd></>}
       </dl>
@@ -128,6 +134,16 @@ function KycModal({ request, onClose, onDone, onView }) {
           </figure>;
         }) : <p className="admin-hint">Aucun document joint.</p>}
       </div>
+      {request.status === 'review' && <div className="admin-kyc-checklist">
+        <h4>À vérifier avant d’accepter</h4>
+        <ul>
+          <li>Le nom sur la pièce correspond au titulaire du compte{request.details?.momoName ? ' et au nom du compte Mobile Money' : ''}.</li>
+          <li>Le visage du selfie est celui de la pièce, et la pièce est lisible (pas de capture d’écran ni de photocopie floue).</li>
+          <li>La photo de l’activité montre un vrai commerce (boutique, étal, stock) cohérent avec les produits publiés.</li>
+          {request.details?.referencePhone && <li>Appelez la personne de référence pour confirmer l’activité.</li>}
+          <li>En cas de doute, écrivez au vendeur depuis la messagerie avant de décider.</li>
+        </ul>
+      </div>}
       {request.status !== 'review' && <div className="admin-kyc-decision">
         <p><strong>{request.status === 'approved' ? 'Acceptée' : 'Refusée'}</strong> {request.reviewer_name ? `par ${request.reviewer_name} ` : ''}le {formatDateTime(request.reviewed_at)}</p>
         {request.review_note && <p className="admin-quote">« {request.review_note} »</p>}

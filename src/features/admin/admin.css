@@ -400,3 +400,38 @@ body.admin-modal-open { overflow: hidden; }
 @keyframes admin-sheet-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .admin-table.is-stackable th, .admin-table.is-stackable td { padding: 10px 12px; }
 .admin-table.is-stackable td.admin-col-action { padding-left: 4px; }
+
+/* ---------- v4 : tableaux sans défilement horizontal ---------- */
+.admin-table-wrap { overflow: hidden; }
+.admin-table.is-stackable { width: 100%; table-layout: auto; }
+.admin-table.is-stackable td { max-width: none; overflow-wrap: anywhere; }
+.admin-table.is-stackable td .admin-who { min-width: 0; }
+.admin-table.is-stackable td .admin-who > div { min-width: 0; }
+.admin-table.is-stackable th { white-space: nowrap; }
+.admin-table.is-stackable tr.is-unread { background: #fff6f6; }
+.admin-table.is-stackable tr.is-unread td:first-child strong { font-weight: 800; }
+.admin-table.is-stackable tr.is-new { animation: admin-row-new 2.4s ease; }
+@keyframes admin-row-new { from { background: #fff1c2; } to { background: transparent; } }
+.admin-json { max-height: 240px; margin: 0; padding: 12px; overflow: auto; border-radius: 10px; background: var(--surface-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-event-grid h4 { margin: 0 0 8px; }
+@media (max-width: 1180px) {
+  .admin-table-wrap { overflow: visible; border: 0; background: transparent; }
+  .admin-table.is-stackable, .admin-table.is-stackable tbody { display: block; }
+  .admin-table.is-stackable thead { display: none; }
+  .admin-table.is-stackable tbody tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .admin-table.is-stackable tbody tr:hover { background: var(--surface); }
+  .admin-table.is-stackable tbody tr.is-unread { background: #fff6f6; border-color: #f3c7ca; }
+  .admin-table.is-stackable td { display: block; padding: 0; border: 0; font-size: 13px; }
+  .admin-table.is-stackable td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .admin-table.is-stackable td:first-child { grid-column: 1 / -1; }
+  .admin-table.is-stackable td:first-child::before { display: none; }
+  .admin-table.is-stackable td.admin-col-text { grid-column: 1 / -1; }
+  .admin-table.is-stackable td.admin-col-action { grid-column: 1 / -1; width: auto; padding: 0; text-align: left; }
+  .admin-table.is-stackable td.admin-col-action .button { width: 100%; justify-content: center; }
+}
+@media (max-width: 420px) {
+  .admin-table.is-stackable tbody tr { grid-template-columns: 1fr 1fr; }
+}
+.admin-kyc-checklist { padding: 12px 14px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a; }
+.admin-kyc-checklist h4 { margin: 0 0 6px; }
+.admin-kyc-checklist ul { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }

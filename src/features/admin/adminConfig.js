@@ -1,3 +1,4 @@
+import { friendlyDate } from '../../lib/dates.js';
 // Catalogue des permissions de l'espace administrateur (doit correspondre à
 // public.admin_permission_catalog() côté base de données).
 export const PERMISSIONS = [
@@ -143,12 +144,7 @@ export function formatDateTime(value) {
 }
 
 export function timeAgo(value) {
-  if (!value) return '';
-  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
-  if (seconds < 60) return 'à l’instant';
-  if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
-  return formatDateTime(value);
+  return friendlyDate(value);
 }
 
 // Couleur de marque : dérive une version foncée et une teinte claire.

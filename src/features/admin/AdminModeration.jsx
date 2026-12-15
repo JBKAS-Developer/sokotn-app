@@ -313,7 +313,7 @@ function StoryModal({ story, onClose, onDone }) {
     if (await run(() => rpc('admin_moderate_story', { p_story: story.story_id, p_remove: remove, p_reason: reason }), remove ? 'Story supprimée.' : 'Signalements classés.')) onDone();
   }
   return <>
-    <Modal title={`Story de ${story.shop_name}`} subtitle={`${story.report_count} signalement${story.report_count > 1 ? 's' : ''} · dernier ${timeAgo(story.last_report_at)}`} onClose={onClose}
+    <Modal title={`Story de ${story.shop_name}`} subtitle={`${story.report_count} signalement${story.report_count > 1 ? 's' : ''} · dernier : ${timeAgo(story.last_report_at)}`} onClose={onClose}
       footer={<>
         <button className="button button-outline" type="button" disabled={busy} onClick={() => moderate(false)}>Classer</button>
         <button className="button button-danger" type="button" disabled={busy} onClick={() => moderate(true)}><FontAwesomeIcon icon={faTrash} /> Supprimer la story</button>
