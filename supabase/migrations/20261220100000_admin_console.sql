@@ -115,7 +115,7 @@ insert into public.app_settings (key, value, is_public) values
   ('seo', jsonb_build_object('description', 'Découvrez les boutiques de Goma, échangez avec les vendeurs et trouvez les produits qu’il vous faut sur SokoTN.'), true),
   ('signups', jsonb_build_object('clients', true, 'sellers', true), false),
   ('moderation', jsonb_build_object('autoHideStoryReports', 3), false),
-  ('bootstrap', jsonb_build_object('superAdminEmail', 'sokotn10@gmail.com'), false)
+  ('bootstrap', jsonb_build_object('superAdminEmail', 'jeanbaptistekasalya@gmail.com'), false)
 on conflict (key) do nothing;
 
 -- ---------------------------------------------------------------------
@@ -223,7 +223,7 @@ insert into public.admin_members (user_id, role_id)
 select u.id, 'super_admin'
 from auth.users u
 join public.profiles p on p.id = u.id
-where lower(u.email) = 'sokotn10@gmail.com'
+where lower(u.email) = 'jeanbaptistekasalya@gmail.com'
 on conflict (user_id) do update set role_id = 'super_admin', active = true;
 
 -- Si ce compte est créé plus tard, il devient super administrateur automatiquement.
