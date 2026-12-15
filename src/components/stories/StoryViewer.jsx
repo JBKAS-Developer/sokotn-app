@@ -42,7 +42,7 @@ function formatPrice(story, currency, rate) {
 
 export default function StoryViewer({
   story, queue, activeIndex, paused, profile, supabase, products, displayCurrency, exchangeRate, imageSource,
-  onClose, onMove, onOpenProduct, onOpenStore, onToggleProductSaved, onReply, onDelete, onNotice,
+  onClose, onMove, onPauseChange, onOpenProduct, onOpenStore, onToggleProductSaved, onReply, onDelete, onNotice,
   onTouchStart, onTouchEnd
 }) {
   const [summary, setSummary] = useState({ like_count: 0, favorite_count: 0, viewer_liked: false, viewer_favorited: false });
@@ -55,6 +55,8 @@ export default function StoryViewer({
   const [reply, setReply] = useState('');
   const [videoMuted, setVideoMuted] = useState(true);
   const [busyAction, setBusyAction] = useState('');
+  const [replyFocused, setReplyFocused] = useState(false);
+  const interacting = actionMenuOpen || reportOpen || Boolean(detailsType) || replyFocused || Boolean(reply);
   const isOwn = Boolean(profile?.type === 'vendeur' && profile.shopId === story.shopId);
   const product = products.find(item => item.id === story.productId);
   const storyViewCount = Math.max(Number(story.views || 0), interactions.filter(item => item.interaction_type === 'view').length);
@@ -67,6 +69,10 @@ export default function StoryViewer({
     objectPosition: `${story.mediaPositionX ?? 50}% ${story.mediaPositionY ?? 50}%`,
     transform: `scale(${story.mediaScale || 1})`
   };
+
+  useEffect(() => {
+    onPauseChange?.(interacting);
+  }, [interacting, onPauseChange]);
 
   useEffect(() => {
     let active = true;
@@ -269,7 +275,7 @@ export default function StoryViewer({
             <button className="story-product-link" type="button" onClick={() => onOpenStore(story.shopId)}><FontAwesomeIcon icon={faStore} /> Boutique</button>
           </div>
           {visiblePrice && <p className="story-viewer-product-line">{product ? `${product.name} · ` : ''}{visiblePrice}</p>}
-          <form className="story-reply-form" onSubmit={submitReply}><input aria-label="Répondre à la story" value={reply} onChange={event => setReply(event.target.value)} placeholder="Répondre à la story…" maxLength={1000} /><button type="submit" aria-label="Envoyer une réponse"><FontAwesomeIcon icon={faPaperPlane} /></button></form>
+          <form className="story-reply-form" onSubmit={submitReply}><input aria-label="Répondre à la story" onFocus={() => setReplyFocused(true)} onBlur={() => setReplyFocused(false)} value={reply} onChange={event => setReply(event.target.value)} placeholder="Répondre à la story…" maxLength={1000} /><button type="submit" aria-label="Envoyer une réponse"><FontAwesomeIcon icon={faPaperPlane} /></button></form>
         </section>}
     </div>
   </div>;
