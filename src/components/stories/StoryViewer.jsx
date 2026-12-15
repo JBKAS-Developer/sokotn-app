@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowUpRightFromSquare, faBookmark, faCommentDots, faDownload, faEllipsisVertical,
@@ -42,7 +42,7 @@ function formatPrice(story, currency, rate) {
 
 export default function StoryViewer({
   story, queue, activeIndex, paused, profile, supabase, products, displayCurrency, exchangeRate, imageSource,
-  onClose, onMove, onPauseChange, onOpenProduct, onOpenStore, onToggleProductSaved, onReply, onDelete, onNotice,
+  onClose, onMove, onPauseChange, onMediaEnded, onOpenProduct, onOpenStore, onToggleProductSaved, onReply, onDelete, onNotice,
   onTouchStart, onTouchEnd
 }) {
   const [summary, setSummary] = useState({ like_count: 0, favorite_count: 0, viewer_liked: false, viewer_favorited: false });
@@ -56,6 +56,8 @@ export default function StoryViewer({
   const [videoMuted, setVideoMuted] = useState(true);
   const [busyAction, setBusyAction] = useState('');
   const [replyFocused, setReplyFocused] = useState(false);
+  const videoRef = useRef(null);
+  const progressRef = useRef(null);
   const interacting = actionMenuOpen || reportOpen || Boolean(detailsType) || replyFocused || Boolean(reply);
   const isOwn = Boolean(profile?.type === 'vendeur' && profile.shopId === story.shopId);
   const product = products.find(item => item.id === story.productId);
@@ -73,6 +75,21 @@ export default function StoryViewer({
   useEffect(() => {
     onPauseChange?.(interacting);
   }, [interacting, onPauseChange]);
+
+  // Les stories vidéo avancent au rythme de la vidéo : la barre suit la lecture.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (story.mediaType !== 'video' || !video) return undefined;
+    if (paused) video.pause();
+    else void video.play().catch(() => {});
+    let frame = 0;
+    const update = () => {
+      if (progressRef.current && Number.isFinite(video.duration) && video.duration > 0) progressRef.current.style.transform = `scaleX(${Math.min(1, video.currentTime / video.duration)})`;
+      frame = window.requestAnimationFrame(update);
+    };
+    update();
+    return () => window.cancelAnimationFrame(frame);
+  }, [story.id, story.mediaType, paused]);
 
   useEffect(() => {
     let active = true;
@@ -218,7 +235,7 @@ export default function StoryViewer({
 
   return <div className="story-viewer" role="dialog" aria-modal="true" aria-label={`Story de ${isOwn ? 'Moi' : story.shopName}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
     <div className="story-viewer-card">
-      <div className={`story-progress${paused ? ' paused' : ''}${story.mediaType === 'video' ? ' is-video' : ''}`}>{queue.map((item, index) => <span className={index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''} key={item.id}><i /></span>)}</div>
+      <div className={`story-progress${paused ? ' paused' : ''}${story.mediaType === 'video' ? ' is-video' : ''}`}>{queue.map((item, index) => <span className={index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''} key={item.id}><i ref={index === activeIndex && story.mediaType === 'video' ? progressRef : undefined} /></span>)}</div>
       <header className="story-viewer-header">
         <img src={imageSource(isOwn ? profile?.profilePhoto || profile?.shopLogo || story.profilePhoto || story.image : story.profilePhoto || story.image, 100)} alt="" />
         <div className="story-viewer-identity"><strong>{isOwn ? 'Moi' : story.shopName}</strong><time dateTime={storyTime.date.toISOString()} title={storyTime.date.toLocaleString('fr-FR')}>{storyTime.label}</time></div>
@@ -241,7 +258,7 @@ export default function StoryViewer({
       </header>
       <div className="story-viewer-media">
         {story.mediaType === 'video'
-          ? <video key={story.id} className="story-viewer-photo" src={mediaUrl} style={mediaStyle} autoPlay loop playsInline muted={videoMuted} aria-label={story.text || `Story vidéo de ${story.shopName}`} />
+          ? <video key={story.id} ref={videoRef} className="story-viewer-photo" src={mediaUrl} style={mediaStyle} autoPlay playsInline muted={videoMuted} onEnded={() => onMediaEnded?.()} aria-label={story.text || `Story vidéo de ${story.shopName}`} />
           : <img className="story-viewer-photo" src={mediaUrl} alt={story.text || `Story de ${story.shopName}`} style={mediaStyle} />}
         {story.mediaType === 'video' && <button className="story-sound-toggle" type="button" aria-label={videoMuted ? 'Activer le son' : 'Couper le son'} onClick={() => setVideoMuted(value => !value)}><FontAwesomeIcon icon={videoMuted ? faVolumeXmark : faVolumeHigh} /></button>}
         {story.text && <p className="story-viewer-caption">{story.text}</p>}

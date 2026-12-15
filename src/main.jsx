@@ -1167,7 +1167,7 @@ function App() {
     if (!storyViewer || storyPaused) return undefined;
     const timer = window.setTimeout(() => {
       moveStory(1);
-    }, storyViewer.mediaType === 'video' ? 15_000 : 5_000);
+    }, storyViewer.mediaType === 'video' ? 45_000 : 5_000);
     return () => window.clearTimeout(timer);
   }, [storyViewer, storyPaused, activeStoryIndex, storyQueue.length]);
   useEffect(() => {
@@ -1181,7 +1181,6 @@ function App() {
         setSelectedProduct(null);
         setSellerChat(false);
         setStoryViewer(null);
-        setStoryComposerOpen(false);
         setMenuOpen(false);
       }
       if (storyViewer && event.key === 'ArrowRight') { event.preventDefault(); moveStory(1); }
@@ -3948,6 +3947,7 @@ function App() {
       queue={storyQueue}
       activeIndex={activeStoryIndex}
       paused={storyPaused}
+      onMediaEnded={() => moveStory(1)}
       profile={profile}
       supabase={supabase}
       products={products}
