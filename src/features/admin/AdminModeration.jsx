@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCircleCheck, faEye, faFileLines, faMagnifyingGlass, faRotateLeft, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faBan, faEye, faMagnifyingGlass, faRotateLeft, faStar, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
-import { supabase } from '../../lib/supabase.js';
 import { ORDER_STATUS, formatDateTime, formatFc } from './adminConfig.js';
 import { Avatar, FilterChips, Pager, SectionHeader, StateBlock, rpc, useConfirm, useDebounced, useRpc } from './adminKit.jsx';
+import { SellerAvatarMark, SellerBadge } from '../../components/SellerMark.jsx';
+import { timeAgo } from './adminConfig.js';
 
 const PAGE_SIZE = 40;
 
-export default function AdminModeration({ section, can }) {
-  if (section === 'utilisateurs') return <UsersSection can={can} />;
+export default function AdminModeration({ section, can, sub, onChange }) {
+  if (section === 'utilisateurs') return sub ? <UserDetail id={sub} can={can} onChange={onChange} /> : <UsersSection can={can} />;
   if (section === 'boutiques') return <ShopsSection can={can} />;
   if (section === 'produits') return <ProductsSection />;
+  if (section === 'avis') return <ReviewsSection />;
+  if (section === 'promos') return <CouponsSection />;
   if (section === 'stories') return <StoriesSection />;
   if (section === 'commandes') return <OrdersSection can={can} />;
   if (section === 'retours') return <ReturnsSection />;
@@ -37,6 +40,7 @@ function useAction() {
 
 /* ---------------------------- Utilisateurs ---------------------------- */
 function UsersSection({ can }) {
+  const { navigate } = useApp();
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [page, setPage] = useState(0);
@@ -61,19 +65,19 @@ function UsersSection({ can }) {
     <SectionHeader title="Utilisateurs" description="Tous les comptes : clients, vendeurs et membres de l’équipe." />
     <div className="admin-toolbar">
       <SearchInput value={search} onChange={setSearch} placeholder="Nom, e-mail, téléphone ou boutique" />
-      <FilterChips value={role} onChange={setRole} options={[{ id: '', label: 'Tous' }, { id: 'client', label: 'Clients' }, { id: 'vendeur', label: 'Vendeurs' }, { id: 'admin', label: 'Équipe' }, { id: 'blocked', label: 'Bloqués' }]} />
+      <FilterChips value={role} onChange={setRole} options={[{ id: '', label: 'Tous' }, { id: 'client', label: 'Clients' }, { id: 'vendeur', label: 'Boutiques' }, { id: 'admin', label: 'Équipe' }, { id: 'blocked', label: 'Bloqués' }]} />
     </div>
     <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText="Aucun compte ne correspond." onRetry={reload} />
     {rows.length > 0 && <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Compte</th><th>Type</th><th>Téléphone</th><th>Inscription</th><th>Dernière connexion</th><th>État</th><th /></tr></thead>
       <tbody>{rows.map(user => <tr key={user.id}>
-        <td><div className="admin-who"><Avatar src={user.avatar_url} name={user.full_name} /><div><strong>{user.full_name || 'Sans nom'}</strong><small>{user.email}</small></div></div></td>
-        <td><span className="badge badge-neutral">{user.role === 'vendeur' ? 'Vendeur' : 'Client'}</span>{user.shop_name && <small className="admin-sub">{user.shop_name}</small>}{user.admin_role && <small className="admin-sub is-team">Équipe · {user.admin_role}</small>}</td>
+        <td><button className="admin-who admin-link" type="button" onClick={() => navigate(`#/admin/utilisateurs/${user.id}`)}><Avatar src={user.avatar_url} name={user.full_name} /><div><strong>{user.full_name || 'Sans nom'}{user.role === 'vendeur' && <SellerBadge />}</strong><small>{user.email}</small></div></button></td>
+        <td>{user.role === 'vendeur' ? <span className="admin-type is-shop"><SellerBadge /> {user.shop_name || 'Boutique'}</span> : <span className="admin-type">Client</span>}{user.admin_role && <small className="admin-sub is-team">Équipe · {user.admin_role}</small>}</td>
         <td>{user.phone || '—'}</td>
         <td>{formatDateTime(user.created_at)}</td>
         <td>{formatDateTime(user.last_sign_in_at)}</td>
         <td>{user.blocked_at ? <span className="status-pill status-cancelled" title={user.blocked_reason}>Bloqué</span> : <span className="status-pill status-delivered">Actif</span>}</td>
-        <td className="admin-actions">{can('users.manage') && <button className={`button button-sm ${user.blocked_at ? 'button-outline' : 'button-ghost danger-text'}`} type="button" disabled={busy === user.id} onClick={() => toggleBlock(user)}><FontAwesomeIcon icon={user.blocked_at ? faRotateLeft : faBan} /> {user.blocked_at ? 'Débloquer' : 'Bloquer'}</button>}</td>
+        <td className="admin-actions"><button className="icon-button" type="button" title="Fiche complète" aria-label={`Fiche de ${user.full_name}`} onClick={() => navigate(`#/admin/utilisateurs/${user.id}`)}><FontAwesomeIcon icon={faEye} /></button>{can('users.manage') && <button className={`button button-sm ${user.blocked_at ? 'button-outline' : 'button-ghost danger-text'}`} type="button" disabled={busy === user.id} onClick={() => toggleBlock(user)}><FontAwesomeIcon icon={user.blocked_at ? faRotateLeft : faBan} /> {user.blocked_at ? 'Débloquer' : 'Bloquer'}</button>}</td>
       </tr>)}</tbody>
     </table></div>}
     <Pager page={page} hasMore={(data || []).length > PAGE_SIZE} onChange={setPage} />
@@ -82,17 +86,14 @@ function UsersSection({ can }) {
 
 /* ---------------------------- Boutiques ---------------------------- */
 function ShopsSection({ can }) {
-  const [tab, setTab] = useState(can('shops.view') ? 'list' : 'certifications');
-  const tabs = [can('shops.view') && { id: 'list', label: 'Toutes les boutiques' }, can('shops.certify') && { id: 'certifications', label: 'Certifications' }].filter(Boolean);
   return <>
-    <SectionHeader title="Boutiques" description="Suivez les boutiques, suspendez celles qui posent problème et certifiez les vendeurs fiables." />
-    {tabs.length > 1 && <FilterChips value={tab} onChange={setTab} options={tabs} />}
-    {tab === 'list' ? <ShopList can={can} /> : <CertificationList />}
+    <SectionHeader title="Boutiques" description="Toutes les boutiques : propriétaire, produits, ventes. Suspendez celles qui posent problème. Les vérifications d’identité sont dans « Vérifications KYC »." />
+    <ShopList can={can} />
   </>;
 }
 
 function ShopList({ can }) {
-  const { openStore } = useApp();
+  const { navigate, openStore } = useApp();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(0);
@@ -122,8 +123,8 @@ function ShopList({ can }) {
     {rows.length > 0 && <div className="admin-table-wrap"><table className="admin-table">
       <thead><tr><th>Boutique</th><th>Vendeur</th><th>Lieu</th><th>Produits</th><th>Commandes</th><th>État</th><th /></tr></thead>
       <tbody>{rows.map(shop => <tr key={shop.id}>
-        <td><div className="admin-who"><Avatar src={shop.logo_url} name={shop.name} /><div><strong>{shop.name}</strong><small>{shop.certified ? '✔ Certifiée' : shop.certification_status === 'review' ? 'Certification en examen' : 'Non certifiée'}</small></div></div></td>
-        <td><strong className="admin-plain">{shop.owner_name}</strong><small className="admin-sub">{shop.owner_email}</small></td>
+        <td><div className="admin-who"><Avatar src={shop.logo_url} name={shop.name} /><div><strong>{shop.name}<SellerBadge /></strong><small>{shop.certified ? '✔ Certifiée' : shop.certification_status === 'review' ? 'KYC en cours de vérification' : shop.certification_status === 'rejected' ? 'KYC refusé' : 'Non certifiée'}</small></div></div></td>
+        <td><button className="admin-link" type="button" onClick={() => navigate(`#/admin/utilisateurs/${shop.owner_id}`)}><strong className="admin-plain">{shop.owner_name}</strong><small className="admin-sub">{shop.owner_email}</small></button></td>
         <td>{shop.location || '—'}{shop.phone && <small className="admin-sub">{shop.phone}</small>}</td>
         <td>{shop.product_count}</td>
         <td>{shop.order_count}</td>
@@ -135,44 +136,6 @@ function ShopList({ can }) {
       </tr>)}</tbody>
     </table></div>}
     <Pager page={page} hasMore={(data || []).length > PAGE_SIZE} onChange={setPage} />
-  </>;
-}
-
-function CertificationList() {
-  const [status, setStatus] = useState('review');
-  const { data, loading, error, reload } = useRpc('admin_list_certifications', { p_status: status }, [status]);
-  const [dialog, confirm] = useConfirm();
-  const [busy, run] = useAction();
-  const { setNotice } = useApp();
-
-  async function openDocument(path) {
-    const { data: signed, error: issue } = await supabase.storage.from('seller-kyc-documents').createSignedUrl(path, 300);
-    if (issue || !signed?.signedUrl) { setNotice('Document inaccessible.'); return; }
-    window.open(signed.signedUrl, '_blank', 'noopener');
-  }
-
-  async function review(request, approve) {
-    const note = await confirm(approve
-      ? { title: `Certifier « ${request.shop_name} » ?`, message: 'Le badge « Certifiée » apparaîtra sur la vitrine et les produits de cette boutique.', confirmLabel: 'Certifier' }
-      : { title: 'Refuser la certification ?', message: 'Expliquez au vendeur ce qu’il doit corriger.', reason: true, reasonRequired: true, reasonLabel: 'Message au vendeur', confirmLabel: 'Refuser', danger: true });
-    if (note === null) return;
-    if (await run(request.id, () => rpc('admin_review_certification', { p_request: request.id, p_approve: approve, p_note: note }), approve ? 'Boutique certifiée.' : 'Demande refusée.')) void reload();
-  }
-
-  const rows = data || [];
-  return <>
-    {dialog}
-    <FilterChips value={status} onChange={setStatus} options={[{ id: 'review', label: 'À examiner' }, { id: 'approved', label: 'Acceptées' }, { id: 'rejected', label: 'Refusées' }, { id: '', label: 'Toutes' }]} />
-    <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText="Aucune demande de certification." onRetry={reload} />
-    <div className="admin-cards">{rows.map(request => <article key={request.id} className="admin-card admin-request">
-      <header><strong>{request.shop_name}</strong><span className={`status-pill ${request.status === 'approved' ? 'status-delivered' : request.status === 'rejected' ? 'status-cancelled' : 'status-pending'}`}>{request.status === 'review' ? 'À examiner' : request.status === 'approved' ? 'Acceptée' : 'Refusée'}</span></header>
-      <dl><dt>Vendeur</dt><dd>{request.owner_name} · {request.owner_email}</dd><dt>N° d’entreprise / RCCM</dt><dd>{request.business_id || '—'}</dd><dt>Envoyée le</dt><dd>{formatDateTime(request.created_at)}</dd></dl>
-      <div className="admin-docs">{(request.document_paths || []).length ? request.document_paths.map((path, index) => <button key={path} type="button" className="button button-outline button-sm" onClick={() => openDocument(path)}><FontAwesomeIcon icon={faFileLines} /> Document {index + 1}</button>) : <small>Aucun document joint.</small>}</div>
-      {request.status === 'review' && <div className="button-row">
-        <button className="button button-primary button-sm" type="button" disabled={busy === request.id} onClick={() => review(request, true)}><FontAwesomeIcon icon={faCircleCheck} /> Certifier</button>
-        <button className="button button-ghost button-sm danger-text" type="button" disabled={busy === request.id} onClick={() => review(request, false)}><FontAwesomeIcon icon={faXmark} /> Refuser</button>
-      </div>}
-    </article>)}</div>
   </>;
 }
 
@@ -419,5 +382,179 @@ function BroadcastSection() {
       <div className="admin-preview"><small>Aperçu de la notification</small><div><strong>{title || 'Titre de l’annonce'}</strong><p>{body || 'Votre message apparaîtra ici.'}</p></div></div>
       <button className="button button-primary" type="submit" disabled={busy === 'send' || title.trim().length < 3}>{busy === 'send' ? 'Envoi…' : 'Envoyer l’annonce'}</button>
     </form>
+  </>;
+}
+
+/* ---------------------------- Fiche utilisateur ---------------------------- */
+function UserDetail({ id, can, onChange }) {
+  const { navigate, openStore, setNotice } = useApp();
+  const { data, loading, error, reload } = useRpc('admin_user_detail', { p_user: id }, [id]);
+  const [dialog, confirm] = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const back = <button className="button button-ghost button-sm" type="button" onClick={() => navigate('#/admin/utilisateurs')}><FontAwesomeIcon icon={faArrowLeft} /> Tous les utilisateurs</button>;
+  if (!data) return <>{back}<StateBlock loading={loading} error={error} onRetry={reload} /></>;
+  const user = data;
+  const shop = user.shop;
+
+  async function toggleBlock() {
+    const blocking = !user.blockedAt;
+    const reason = await confirm(blocking
+      ? { title: `Bloquer ${user.name || user.email} ?`, message: 'La personne ne pourra plus se connecter et sa boutique (si elle en a une) sera masquée.', reason: true, reasonRequired: true, reasonLabel: 'Motif (gardé dans le journal d’audit et montré à la personne)', confirmLabel: 'Bloquer le compte', danger: true }
+      : { title: `Débloquer ${user.name || user.email} ?`, message: 'La personne pourra de nouveau se connecter. Réactivez sa boutique séparément si nécessaire.', confirmLabel: 'Débloquer' });
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      await rpc('admin_set_user_blocked', { p_user: user.id, p_blocked: blocking, p_reason: reason });
+      setNotice(blocking ? 'Compte bloqué.' : 'Compte débloqué.');
+      void reload();
+      onChange?.();
+    } catch (issue) { setNotice(issue.message); } finally { setBusy(false); }
+  }
+
+  async function toggleShop() {
+    const suspending = shop.isActive;
+    const reason = await confirm(suspending
+      ? { title: `Suspendre « ${shop.name} » ?`, message: 'La boutique et ses produits ne seront plus visibles. Le vendeur reçoit le motif.', reason: true, reasonRequired: true, confirmLabel: 'Suspendre', danger: true }
+      : { title: `Réactiver « ${shop.name} » ?`, confirmLabel: 'Réactiver' });
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      await rpc('admin_set_shop_active', { p_shop: shop.id, p_active: !suspending, p_reason: reason });
+      setNotice(suspending ? 'Boutique suspendue.' : 'Boutique réactivée.');
+      void reload();
+    } catch (issue) { setNotice(issue.message); } finally { setBusy(false); }
+  }
+
+  const kycLabel = { review: 'En cours de vérification', approved: 'Acceptée', rejected: 'Refusée' };
+  return <>
+    {dialog}
+    {back}
+    <article className="admin-card admin-profile">
+      <header>
+        <span className="admin-profile-photo"><Avatar src={user.avatar} name={user.name} size={72} />{shop && <SellerAvatarMark />}</span>
+        <div>
+          <h2>{user.name || 'Sans nom'}{shop && <SellerBadge />}</h2>
+          <p>{user.email}{user.phone ? ` · ${user.phone}` : ''}</p>
+          <div className="admin-tags">
+            {shop ? <span className="admin-type is-shop"><SellerBadge /> Compte boutique</span> : <span className="admin-type">Compte client</span>}
+            {user.adminRole && <span className="admin-type is-team">Équipe · {user.adminRole}</span>}
+            {user.blockedAt ? <span className="status-pill status-cancelled">Bloqué</span> : <span className="status-pill status-delivered">Actif</span>}
+          </div>
+        </div>
+        {can('users.manage') && <button className={`button ${user.blockedAt ? 'button-outline' : 'button-ghost danger-text'}`} type="button" disabled={busy} onClick={toggleBlock}><FontAwesomeIcon icon={user.blockedAt ? faRotateLeft : faBan} /> {user.blockedAt ? 'Débloquer' : 'Bloquer'}</button>}
+      </header>
+      {user.blockedAt && <p className="admin-quote">Bloqué le {formatDateTime(user.blockedAt)} · motif : {user.blockedReason || 'non précisé'}</p>}
+      <dl className="admin-facts">
+        <div><dt>Inscription</dt><dd>{formatDateTime(user.createdAt)}</dd></div>
+        <div><dt>Dernière connexion</dt><dd>{formatDateTime(user.lastSignInAt)}</dd></div>
+        <div><dt>Adresse</dt><dd>{user.homeAddress || '—'}</dd></div>
+        <div><dt>Visible par les boutiques</dt><dd>{user.discoverable === false ? 'Non' : 'Oui'}</dd></div>
+        <div><dt>Commandes passées</dt><dd>{user.buyer.orders}</dd></div>
+        <div><dt>Total dépensé</dt><dd>{formatFc(user.buyer.spent)}</dd></div>
+        <div><dt>Avis publiés</dt><dd>{user.buyer.reviews}</dd></div>
+        <div><dt>Favoris · abonnements</dt><dd>{user.buyer.favorites} · {user.buyer.follows}</dd></div>
+      </dl>
+    </article>
+    {shop && <article className="admin-card admin-profile-shop">
+      <header><div className="admin-who"><Avatar src={shop.logo} name={shop.name} size={44} /><div><strong>{shop.name}<SellerBadge /></strong><small>{[shop.location, shop.phone].filter(Boolean).join(' · ')}</small></div></div>
+        <div className="admin-actions"><button className="button button-outline button-sm" type="button" onClick={() => openStore(shop.id)}><FontAwesomeIcon icon={faEye} /> Vitrine</button>{can('shops.manage') && <button className={`button button-sm ${shop.isActive ? 'button-ghost danger-text' : 'button-outline'}`} type="button" disabled={busy} onClick={toggleShop}>{shop.isActive ? 'Suspendre' : 'Réactiver'}</button>}</div>
+      </header>
+      <dl className="admin-facts">
+        <div><dt>État</dt><dd>{shop.isActive ? 'En ligne' : 'Suspendue'}</dd></div>
+        <div><dt>Produits</dt><dd>{shop.productsActive} en ligne / {shop.products}</dd></div>
+        <div><dt>Abonnés</dt><dd>{shop.followers}</dd></div>
+        <div><dt>Ventes</dt><dd>{shop.sales} commande{shop.sales > 1 ? 's' : ''}</dd></div>
+        <div><dt>Chiffre livré</dt><dd>{formatFc(shop.revenue)}</dd></div>
+        <div><dt>Vérification KYC</dt><dd>{shop.certified ? '✔ Certifiée' : shop.kyc ? `${kycLabel[shop.kyc.status] || shop.kyc.status} (${formatDateTime(shop.kyc.createdAt)})` : 'Jamais envoyée'}</dd></div>
+      </dl>
+      {shop.kyc?.note && <p className="admin-quote">Note KYC : {shop.kyc.note}</p>}
+      {shop.kyc && can('shops.certify') && <button className="button button-outline button-sm" type="button" onClick={() => navigate('#/admin/kyc')}>Voir les vérifications KYC</button>}
+    </article>}
+    <article className="admin-card">
+      <h3>Activité récente</h3>
+      {user.recentActivity.length ? <ol className="admin-feed is-flat">{user.recentActivity.map(item => <li key={item.id}><button type="button" className="admin-feed-item" onClick={() => navigate(`#/admin/activite/${item.id}`)}><span /><div><strong>{item.title}</strong><p>{item.body}</p></div><time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time></button></li>)}</ol> : <p className="admin-hint">Aucune activité enregistrée.</p>}
+    </article>
+  </>;
+}
+
+/* ---------------------------- Avis clients ---------------------------- */
+function ReviewsSection() {
+  const [search, setSearch] = useState('');
+  const [maxRating, setMaxRating] = useState(5);
+  const [page, setPage] = useState(0);
+  const query = useDebounced(search);
+  useEffect(() => setPage(0), [query, maxRating]);
+  const { data, loading, error, reload } = useRpc('admin_list_reviews', { p_search: query, p_max_rating: maxRating, p_limit: PAGE_SIZE + 1, p_offset: page * PAGE_SIZE }, [query, maxRating, page]);
+  const [dialog, confirm] = useConfirm();
+  const [busy, run] = useAction();
+  const rows = (data || []).slice(0, PAGE_SIZE);
+
+  async function remove(review) {
+    const reason = await confirm({ title: 'Supprimer cet avis ?', message: `L’avis de ${review.author_name} sur « ${review.product_name} » sera supprimé définitivement. L’auteur est prévenu.`, reason: true, reasonRequired: true, reasonLabel: 'Motif (envoyé à l’auteur)', confirmLabel: 'Supprimer l’avis', danger: true });
+    if (reason === null) return;
+    if (await run(review.id, () => rpc('admin_delete_review', { p_review: review.id, p_reason: reason }), 'Avis supprimé.')) void reload();
+  }
+
+  return <>
+    {dialog}
+    <SectionHeader title="Avis clients" description="Les avis laissés après une commande livrée. Supprimez les avis injurieux, faux ou hors sujet." />
+    <div className="admin-toolbar">
+      <SearchInput value={search} onChange={setSearch} placeholder="Texte, produit, boutique ou auteur" />
+      <FilterChips value={maxRating} onChange={setMaxRating} options={[{ id: 5, label: 'Toutes les notes' }, { id: 2, label: '2 étoiles ou moins' }, { id: 1, label: '1 étoile' }]} />
+    </div>
+    <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText="Aucun avis ne correspond." onRetry={reload} />
+    <div className="admin-cards">{rows.map(review => <article key={review.id} className="admin-card admin-review">
+      <header><div className="admin-who">{review.product_image ? <img className="admin-thumb" src={review.product_image} alt="" /> : <Avatar name={review.product_name} />}<div><strong>{review.product_name}</strong><small>{review.shop_name}</small></div></div>
+        <span className="admin-stars" aria-label={`${review.rating} sur 5`}>{Array.from({ length: 5 }, (_, index) => <FontAwesomeIcon key={index} icon={faStar} className={index < review.rating ? 'is-on' : ''} />)}</span></header>
+      {review.comment ? <p className="admin-quote">« {review.comment} »</p> : <p className="admin-hint">Note sans commentaire.</p>}
+      <footer><span className="admin-who"><Avatar src={review.author_avatar} name={review.author_name} size={26} /><small>{review.author_name} · {formatDateTime(review.created_at)}</small></span>
+        <button className="button button-ghost button-sm danger-text" type="button" disabled={busy === review.id} onClick={() => remove(review)}><FontAwesomeIcon icon={faTrash} /> Supprimer</button></footer>
+    </article>)}</div>
+    <Pager page={page} hasMore={(data || []).length > PAGE_SIZE} onChange={setPage} />
+  </>;
+}
+
+/* ---------------------------- Codes promo ---------------------------- */
+function CouponsSection() {
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const query = useDebounced(search);
+  useEffect(() => setPage(0), [query]);
+  const { data, loading, error, reload } = useRpc('admin_list_coupons', { p_search: query, p_limit: PAGE_SIZE + 1, p_offset: page * PAGE_SIZE }, [query, page]);
+  const [dialog, confirm] = useConfirm();
+  const [busy, run] = useAction();
+  const rows = (data || []).slice(0, PAGE_SIZE);
+
+  async function toggle(coupon) {
+    const disabling = coupon.active;
+    const reason = await confirm(disabling
+      ? { title: `Désactiver le code ${coupon.code} ?`, message: 'Les clients ne pourront plus l’utiliser. La boutique est prévenue.', reason: true, reasonRequired: true, confirmLabel: 'Désactiver', danger: true }
+      : { title: `Réactiver le code ${coupon.code} ?`, confirmLabel: 'Réactiver' });
+    if (reason === null) return;
+    if (await run(coupon.id, () => rpc('admin_set_coupon_active', { p_coupon: coupon.id, p_active: !disabling, p_reason: reason }), disabling ? 'Code désactivé.' : 'Code réactivé.')) void reload();
+  }
+
+  const now = Date.now();
+  return <>
+    {dialog}
+    <SectionHeader title="Codes promo" description="Les réductions créées par les boutiques. Désactivez un code abusif ou trompeur." />
+    <div className="admin-toolbar"><SearchInput value={search} onChange={setSearch} placeholder="Code ou boutique" /></div>
+    <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText="Aucun code promo." onRetry={reload} />
+    {rows.length > 0 && <div className="admin-table-wrap"><table className="admin-table">
+      <thead><tr><th>Code</th><th>Boutique</th><th>Réduction</th><th>Utilisations</th><th>Validité</th><th>État</th><th /></tr></thead>
+      <tbody>{rows.map(coupon => {
+        const expired = coupon.expires_at && new Date(coupon.expires_at).getTime() < now;
+        return <tr key={coupon.id}>
+          <td><strong className="admin-code">{coupon.code}</strong></td>
+          <td>{coupon.shop_name}</td>
+          <td>{coupon.discount_type === 'percent' ? `${Number(coupon.discount_value)} %` : formatFc(coupon.discount_value)}{Number(coupon.minimum_subtotal_fc) > 0 && <small className="admin-sub">dès {formatFc(coupon.minimum_subtotal_fc)}</small>}</td>
+          <td>{coupon.usage_count}{coupon.max_uses ? ` / ${coupon.max_uses}` : ''}</td>
+          <td>{formatDateTime(coupon.starts_at)}<small className="admin-sub">{coupon.expires_at ? `jusqu’au ${formatDateTime(coupon.expires_at)}` : 'sans fin'}</small></td>
+          <td>{!coupon.active ? <span className="status-pill status-cancelled">Désactivé</span> : expired ? <span className="status-pill">Expiré</span> : <span className="status-pill status-delivered">Actif</span>}</td>
+          <td className="admin-actions"><button className={`button button-sm ${coupon.active ? 'button-ghost danger-text' : 'button-outline'}`} type="button" disabled={busy === coupon.id} onClick={() => toggle(coupon)}>{coupon.active ? 'Désactiver' : 'Réactiver'}</button></td>
+        </tr>;
+      })}</tbody>
+    </table></div>}
+    <Pager page={page} hasMore={(data || []).length > PAGE_SIZE} onChange={setPage} />
   </>;
 }

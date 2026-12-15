@@ -61,7 +61,7 @@ async function buildMessagePayload(id: string): Promise<Payload | null> {
 async function buildNotificationPayload(id: string): Promise<Payload | null> {
   const { data: notification } = await admin
     .from('notifications')
-    .select('id, user_id, title, body, created_at')
+    .select('id, user_id, title, body, link, created_at')
     .eq('id', id)
     .maybeSingle();
   if (!notification || Date.now() - new Date(notification.created_at).getTime() > MAX_AGE_MS) return null;
@@ -69,7 +69,7 @@ async function buildNotificationPayload(id: string): Promise<Payload | null> {
     userId: notification.user_id,
     title: notification.title || 'SokoTN',
     body: String(notification.body || '').slice(0, 180),
-    url: '/#/notifications',
+    url: `/#/notifications/${notification.id}`,
     tag: `notification-${notification.id}`
   };
 }

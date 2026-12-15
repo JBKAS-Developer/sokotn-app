@@ -8,6 +8,7 @@ import {
 import { CATEGORIES } from '../../data.js';
 import { MENU_CATEGORIES, money, openStreetMapEmbed } from '../app/shared.jsx';
 import { useApp } from '../app/AppContext.js';
+import { SellerAvatarMark } from '../components/SellerMark.jsx';
 import { ProductGrid, SectionHeading } from '../components/ui.jsx';
 import { normalizeStorefront, storefrontView } from '../features/storefront/storefront.js';
 
@@ -100,7 +101,7 @@ export function StorefrontPage() {
       <div className="page-container storefront-banner-inner">
         <div className="storefront-banner-copy">
           <div className="storefront-brand">
-            <span className="storefront-logo">{shop.logoUrl ? <img src={shop.logoUrl} alt={`Photo de ${shop.name}`} /> : <b>{shop.name?.trim().charAt(0).toUpperCase()}</b>}</span>
+            <span className="storefront-logo">{shop.logoUrl ? <img src={shop.logoUrl} alt={`Photo de ${shop.name}`} /> : <b>{shop.name?.trim().charAt(0).toUpperCase()}</b>}<SellerAvatarMark /></span>
             <span>{view.headline !== shop.name ? <strong>{shop.name}</strong> : <strong>{[categoryName, shop.location || 'Goma'].filter(Boolean).join(' · ')}</strong>}{shop.certified && <em><FontAwesomeIcon icon={faCircleCheck} /> Boutique certifiée</em>}</span>
           </div>
           <h1>{view.headline}</h1>

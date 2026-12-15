@@ -73,7 +73,7 @@ function Members({ roles, reloadRoles }) {
     {adding && <AddMember roles={roles} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); void reload(); void reloadRoles(); }} />}
     <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} onRetry={reload} />
     <div className="admin-team">{rows.map(member => <article key={member.user_id} className={`admin-card admin-member${member.active ? '' : ' is-inactive'}`}>
-      <div className="admin-who"><Avatar src={member.avatar_url} name={member.full_name} size={44} /><div><strong>{member.full_name || member.email}{member.user_id === profile.id && <span className="admin-you"> (vous)</span>}</strong><small>{member.email} · compte {member.account_role === 'vendeur' ? 'vendeur' : 'client'}</small></div></div>
+      <div className="admin-who"><Avatar src={member.avatar_url} name={member.full_name} size={44} /><div><strong>{member.full_name || member.email}{member.user_id === profile.id && <span className="admin-you"> (vous)</span>}</strong><small>{member.email} · compte {member.account_role === 'vendeur' ? 'boutique' : 'client'}</small></div></div>
       <div className="admin-member-role">
         {member.role_id === 'super_admin' && <FontAwesomeIcon icon={faCrown} className="admin-crown" />}
         <label><span className="visually-hidden">Rôle</span><select value={member.role_id} disabled={busy === member.user_id} onChange={event => changeRole(member, event.target.value)}>{roles.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}</select></label>
@@ -122,7 +122,7 @@ function AddMember({ roles, onClose, onAdded }) {
     <form className="admin-inline-form" onSubmit={search}><label>Adresse e-mail de son compte SokoTN<input type="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="nom@exemple.com" /></label><button className="button button-outline" type="submit" disabled={busy}>Rechercher</button></form>
     {error && <p className="admin-error" role="alert">{error}</p>}
     {found && <div className="admin-found">
-      <div className="admin-who"><Avatar src={found.avatar_url} name={found.full_name} size={44} /><div><strong>{found.full_name || found.email}</strong><small>{found.email} · compte {found.role === 'vendeur' ? 'vendeur' : 'client'}{found.admin_role ? ` · déjà dans l’équipe (${found.admin_role})` : ''}</small></div></div>
+      <div className="admin-who"><Avatar src={found.avatar_url} name={found.full_name} size={44} /><div><strong>{found.full_name || found.email}</strong><small>{found.email} · compte {found.role === 'vendeur' ? 'boutique' : 'client'}{found.admin_role ? ` · déjà dans l’équipe (${found.admin_role})` : ''}</small></div></div>
       <label>Rôle<select value={roleId} onChange={event => setRoleId(event.target.value)}>{roles.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       {role && <RoleSummary role={role} />}
       <button className={`button ${roleId === 'super_admin' ? 'button-danger' : 'button-primary'}`} type="button" disabled={busy} onClick={add}><FontAwesomeIcon icon={faCheck} /> {roleId === 'super_admin' ? 'Nommer super administrateur' : 'Ajouter à l’équipe'}</button>

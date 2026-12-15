@@ -6,6 +6,7 @@ import {
   faArrowRight, faBolt, faCircleCheck, faMoneyBillWave, faPlus, faShieldHalved, faShoppingBag, faStore, faTag, faTruckFast
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../app/AppContext.js';
+import { SellerAvatarMark } from '../components/SellerMark.jsx';
 import { ProductGrid, SearchBox, SectionHeading } from '../components/ui.jsx';
 import { normalizeStorefront, themeColor } from '../features/storefront/storefront.js';
 import { CATEGORIES } from '../../data.js';
@@ -19,7 +20,7 @@ function ShopShowcase({ shop, productCount, onOpen }) {
     || MENU_CATEGORIES.find(item => item.shopCategoryId === shop.category)?.label || 'Boutique';
   return <button type="button" className="shop-showcase" onClick={() => onOpen(shop.id)} style={{ '--shop-accent': color }}>
     <span className="shop-showcase-cover">{settings.coverUrl ? <img src={settings.coverUrl} alt="" loading="lazy" /> : null}</span>
-    <span className="shop-showcase-avatar">{shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <b>{shop.name?.trim().charAt(0).toUpperCase()}</b>}</span>
+    <span className="shop-showcase-avatar">{shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <b>{shop.name?.trim().charAt(0).toUpperCase()}</b>}<SellerAvatarMark /></span>
     <span className="shop-showcase-body">
       <strong>{shop.name}{shop.certified && <FontAwesomeIcon icon={faCircleCheck} title="Boutique certifiée" />}</strong>
       <small>{settings.tagline || [category, shop.location || 'Goma'].join(' · ')}</small>

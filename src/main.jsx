@@ -45,6 +45,7 @@ function PageLoader() {
   return <div className="page-container content-page page-loader" role="status"><span className="page-loader-spinner" aria-hidden="true" />Chargement…</div>;
 }
 import { BuyerAssistant, CategoryDrawer, SearchBox, SelectedProductDialog } from './components/ui.jsx';
+import { SellerAvatarMark } from './components/SellerMark.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { ListingPage } from './pages/ListingPage.jsx';
 import { LocalShopsPage } from './pages/LocalShopsPage.jsx';
@@ -481,7 +482,7 @@ function App() {
               .from('notifications')
               .select('*')
               .order('created_at', { ascending: false })
-              .limit(50)
+              .limit(150)
           ]);
           if (ordersResult.error) throw ordersResult.error;
           if (notificationsResult.error) throw notificationsResult.error;
@@ -624,8 +625,35 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  const routeRef = useRef(route);
+  routeRef.current = route;
+
+  // Notifications reçues en direct (commandes, messages de l'équipe, activité pour les administrateurs).
   useEffect(() => {
-    if (route.page !== 'notifications' || !supabase || !profile?.id) return;
+    if (!supabase || !profile?.id) return undefined;
+    const channel = supabase.channel(`notifications:${profile.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${profile.id}` }, payload => {
+        const item = payload.new;
+        setDatabaseNotifications(current => current.some(existing => existing.id === item.id) ? current : [item, ...current].slice(0, 300));
+        const current = routeRef.current;
+        if (!(current.page === 'admin' && ['activite', 'notifications'].includes(current.id))) setNotice(`🔔 ${item.title}`);
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [profile?.id]);
+
+  function markNotificationsRead(ids) {
+    const unread = (ids || []).filter(id => databaseNotifications.some(item => item.id === id && !item.read_at));
+    if (!supabase || !unread.length) return;
+    const readAt = new Date().toISOString();
+    setDatabaseNotifications(current => current.map(item => unread.includes(item.id) ? { ...item, read_at: readAt } : item));
+    void supabase.from('notifications').update({ read_at: readAt }).in('id', unread).then(({ error }) => {
+      if (error) console.error('Impossible de marquer les notifications comme lues.', error);
+    });
+  }
+
+  useEffect(() => {
+    if (route.page !== 'notifications' || route.id || !supabase || !profile?.id) return;
     const unreadIds = databaseNotifications.filter(item => !item.read_at).map(item => item.id);
     if (!unreadIds.length) return;
     const readAt = new Date().toISOString();
@@ -633,7 +661,7 @@ function App() {
       if (error) console.error('Impossible de marquer les notifications comme lues.', error);
       else setDatabaseNotifications(current => current.map(item => unreadIds.includes(item.id) ? { ...item, read_at: readAt } : item));
     });
-  }, [route.page, profile?.id, databaseNotifications]);
+  }, [route.page, route.id, profile?.id, databaseNotifications]);
 
   useEffect(() => {
     if (!selectedProduct || !supabase || !isDatabaseId(selectedProduct.id)) {
@@ -2234,6 +2262,7 @@ function App() {
   const appContext = {
     accountMode,
     adminAccess,
+    markNotificationsRead,
     adminLoading,
     appSettings,
     refreshAdminAccess,
@@ -2509,7 +2538,7 @@ function App() {
           <button className="header-icon" type="button" aria-label={unreadNotificationCount ? `Notifications, ${unreadNotificationCount} non lue${unreadNotificationCount > 1 ? 's' : ''}` : 'Notifications'} onClick={() => navigate('#/notifications')}><FontAwesomeIcon icon={faBell} />{unreadNotificationCount > 0 && <b className="header-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</b>}</button>
           <a className="header-icon header-cart" href="#/panier" aria-label={`Panier, ${cartCount} article${cartCount > 1 ? 's' : ''}`}><FontAwesomeIcon icon={faShoppingCart} />{cartCount > 0 && <b className="header-badge">{cartCount > 99 ? '99+' : cartCount}</b>}</a>
           <button className="header-account" type="button" aria-label={profile ? `Mon compte, ${profile.name}` : 'Se connecter'} onClick={() => navigate('#/compte')}>
-            <span className="avatar avatar-sm">{avatarImage && !profileAvatarFailed ? <img src={avatarImage} alt="" onError={() => setProfileAvatarFailed(true)} /> : profile ? profileInitials || <FontAwesomeIcon icon={faUser} /> : <FontAwesomeIcon icon={faUser} />}</span>
+            <span className="avatar avatar-sm has-mark">{avatarImage && !profileAvatarFailed ? <img src={avatarImage} alt="" onError={() => setProfileAvatarFailed(true)} /> : profile ? profileInitials || <FontAwesomeIcon icon={faUser} /> : <FontAwesomeIcon icon={faUser} />}{profile?.type === 'vendeur' && <SellerAvatarMark />}</span>
             <span className="header-account-label">{sessionLoading ? '…' : profile ? (profile.type === 'vendeur' ? 'Ma boutique' : profile.name?.split(/\s+/)[0] || 'Mon compte') : 'Connexion'}</span>
           </button>
         </div>

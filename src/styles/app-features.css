@@ -1014,3 +1014,41 @@ a.app-announcement:hover { text-decoration: underline; }
   .profile-cover { min-height: 140px; }
   .profile-cover-actions { top: 10px; bottom: auto; }
 }
+
+/* ---------- Signe « compte boutique » ---------- */
+.seller-badge { display: inline-grid; flex: none; width: 20px; height: 20px; margin-left: 6px; place-items: center; border-radius: 50%; color: #fff; background: var(--brand); font-size: 11px; vertical-align: middle; box-shadow: 0 0 0 2px #fff; }
+.seller-badge.is-xs { width: 17px; height: 17px; margin: 0 5px 0 0; font-size: 9px; box-shadow: none; }
+.seller-avatar-mark { position: absolute; right: -2px; bottom: -2px; z-index: 2; display: grid; width: 40%; min-width: 21px; max-width: 32px; aspect-ratio: 1; place-items: center; border: 2px solid #fff; border-radius: 50%; color: #fff; background: var(--brand); font-size: clamp(8px, 1.1vw, 13px); line-height: 1; box-shadow: 0 1px 3px rgb(0 0 0 / 25%); }
+.seller-avatar-mark svg { width: 58%; height: 58%; }
+.storefront-logo, .shop-showcase-avatar, .shop-card-logo, .avatar.has-mark { position: relative; overflow: visible !important; }
+.storefront-logo img { border-radius: 18px; }
+.shop-showcase-avatar img { border-radius: 50%; }
+.shop-showcase-avatar .seller-avatar-mark { right: -4px; bottom: -4px; }
+.shop-card-logo img { border-radius: 11px; }
+.shop-card-logo .seller-avatar-mark { right: -6px; bottom: -6px; }
+.avatar.has-mark img { border-radius: 50%; }
+.avatar.has-mark .seller-avatar-mark { right: -5px; bottom: -5px; min-width: 17px; border-width: 1.5px; }
+.contact-avatar .seller-avatar-mark { right: 2px; bottom: 2px; width: 32px; max-width: 32px; }
+.contact-avatar .online-dot { z-index: 3; top: 8px; bottom: auto; }
+.conversation-avatar .seller-avatar-mark { right: -3px; bottom: -3px; min-width: 17px; }
+.conversation-avatar .online-dot { z-index: 3; top: 0; right: 0; bottom: auto; }
+.product-shop { align-items: center; }
+
+/* ---------- Menu latéral : accès administrateur ---------- */
+.drawer-admin { display: flex; align-items: center; gap: 12px; margin: 14px 16px 6px; padding: 12px; border: 1px solid #fde2b3; border-radius: var(--radius); background: #fff8eb; text-align: left; }
+.drawer-admin > span:nth-child(2) { display: grid; flex: 1; }
+.drawer-admin strong { font-size: 15px; }
+.drawer-admin small { color: var(--muted); font-size: 12px; }
+.drawer-admin-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 10px; color: #fff; background: var(--ink); }
+
+/* ---------- Notifications : liste cliquable et détail ---------- */
+button.notification-row { width: 100%; border-top: 0; border-right: 0; border-left: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
+button.notification-row:hover strong { color: var(--brand-strong); }
+.notification-back { margin-bottom: 12px; }
+.notification-detail { display: grid; gap: 14px; padding: 24px; }
+.notification-detail header { display: flex; align-items: center; gap: 12px; }
+.notification-detail header time { color: var(--muted); font-size: 13px; }
+.notification-detail h1 { font-size: 22px; }
+.notification-detail-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%; color: var(--brand); background: var(--brand-soft); font-size: 18px; }
+.notification-detail-body { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.7; white-space: pre-line; }
+.notification-detail .button { justify-self: start; }

@@ -1,58 +1,107 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faArrowLeft, faBolt, faBoxOpen, faBullhorn, faClipboardList, faFlag, faGaugeHigh, faGear, faReceipt,
-  faRotateLeft, faShieldHalved, faStore, faUsers, faWallet, faBellSlash, faCircle, faArrowRight
+  faArrowLeft, faArrowRight, faBars, faBell, faBellSlash, faBolt, faBoxOpen, faBullhorn, faCircle, faClipboardList,
+  faFlag, faGaugeHigh, faGear, faIdCard, faPercent, faReceipt, faRotateLeft, faShieldHalved, faStar, faStore,
+  faUsers, faWallet, faXmark
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { supabase } from '../../lib/supabase.js';
-import { ADMIN_SECTIONS, EVENT_FAMILIES, formatFc, timeAgo } from './adminConfig.js';
+import { ADMIN_SECTIONS, EVENT_FAMILIES, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
+import { SellerBadge } from '../../components/SellerMark.jsx';
 import './admin.css';
 
 const AdminModeration = lazy(() => import('./AdminModeration.jsx'));
 const AdminTeam = lazy(() => import('./AdminTeam.jsx'));
 const AdminSettings = lazy(() => import('./AdminSettings.jsx'));
+const AdminKyc = lazy(() => import('./AdminKyc.jsx'));
 
 const ICONS = {
-  gauge: faGaugeHigh, bolt: faBolt, users: faUsers, store: faStore, box: faBoxOpen, flag: faFlag, receipt: faReceipt,
-  rotate: faRotateLeft, wallet: faWallet, bullhorn: faBullhorn, shield: faShieldHalved, gear: faGear, clipboard: faClipboardList
+  gauge: faGaugeHigh, bolt: faBolt, bell: faBell, users: faUsers, idcard: faIdCard, store: faStore, box: faBoxOpen, star: faStar,
+  flag: faFlag, receipt: faReceipt, rotate: faRotateLeft, wallet: faWallet, percent: faPercent, bullhorn: faBullhorn,
+  shield: faShieldHalved, gear: faGear, clipboard: faClipboardList
 };
 
-export function AdminPage() {
-  const { adminAccess, adminLoading, profile, sessionLoading, route, navigate } = useApp();
-  const permissions = useMemo(() => new Set(adminAccess?.permissions || []), [adminAccess]);
-  const sections = useMemo(() => ADMIN_SECTIONS.filter(section => permissions.has(section.permission) || section.also?.some(item => permissions.has(item))), [permissions]);
-  const current = sections.find(section => section.id === route.id) || sections[0];
+const MODERATION_SECTIONS = ['utilisateurs', 'boutiques', 'produits', 'avis', 'stories', 'commandes', 'retours', 'retraits', 'promos', 'annonces'];
 
-  if (sessionLoading || adminLoading) return <div className="page-container admin-gate"><StateBlock loading /></div>;
+export function AdminPage() {
+  const { adminAccess, adminLoading, databaseNotifications, profile, sessionLoading, route, navigate } = useApp();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [counts, setCounts] = useState({});
+  const permissions = useMemo(() => new Set(adminAccess?.permissions || []), [adminAccess]);
+  const sections = useMemo(() => ADMIN_SECTIONS.filter(section => !section.permission || permissions.has(section.permission)), [permissions]);
+  const current = sections.find(section => section.id === route.id) || sections.find(section => section.id === 'tableau') || sections[0];
+  const unreadAdmin = (databaseNotifications || []).filter(item => !item.read_at).length;
+
+  // Compteurs « à traiter » affichés dans le menu.
+  const refreshCounts = useCallback(async () => {
+    if (!permissions.has('dashboard.view')) return;
+    try {
+      const data = await rpc('admin_dashboard', { p_period: '24h' });
+      setCounts(data || {});
+    } catch { /* le tableau de bord affiche l'erreur */ }
+  }, [permissions]);
+  useEffect(() => {
+    void refreshCounts();
+    const timer = window.setInterval(() => void refreshCounts(), 60000);
+    return () => window.clearInterval(timer);
+  }, [refreshCounts, route.id]);
+
+  useEffect(() => { setMenuOpen(false); }, [route.id, route.sub]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = event => { if (event.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  if (sessionLoading || (adminLoading && !adminAccess)) return <div className="page-container admin-gate"><StateBlock loading /></div>;
   if (!profile) return <div className="page-container admin-gate"><div className="admin-gate-card"><FontAwesomeIcon icon={faShieldHalved} /><h1>Espace administrateur</h1><p>Connectez-vous avec votre compte habituel (client ou vendeur) pour accéder à l’administration.</p><button className="button button-primary" type="button" onClick={() => navigate('#/compte')}>Se connecter</button></div></div>;
-  if (!adminAccess || !current) return <div className="page-container admin-gate"><div className="admin-gate-card"><FontAwesomeIcon icon={faShieldHalved} /><h1>Accès réservé</h1><p>Votre compte ne fait pas partie de l’équipe d’administration de SokoTN.</p><button className="button button-outline" type="button" onClick={() => navigate('#/')}>Retour à l’accueil</button></div></div>;
+  if (!adminAccess || !current) return <div className="page-container admin-gate"><div className="admin-gate-card"><FontAwesomeIcon icon={faShieldHalved} /><h1>Accès réservé</h1><p>Votre compte ne fait pas partie de l’équipe d’administration.</p><button className="button button-outline" type="button" onClick={() => navigate('#/')}>Retour à l’accueil</button></div></div>;
 
   const go = id => navigate(`#/admin/${id}`);
   const can = permission => permissions.has(permission);
+  let lastGroup = '';
 
-  return <div className="admin-shell">
-    <aside className="admin-sidebar" aria-label="Sections de l’administration">
+  const menu = <nav className="admin-menu" aria-label="Pages de l’administration">
+    {sections.map(section => {
+      const groupTitle = section.group && section.group !== lastGroup ? section.group : '';
+      if (section.group) lastGroup = section.group;
+      const badge = section.id === 'notifications' ? unreadAdmin : section.badge ? Number(counts[section.badge] || 0) : 0;
+      return <div key={section.id}>
+        {groupTitle && <p className="admin-menu-group">{groupTitle}</p>}
+        <button type="button" className={section.id === current.id ? 'is-active' : ''} aria-current={section.id === current.id ? 'page' : undefined} onClick={() => go(section.id)}>
+          <FontAwesomeIcon icon={ICONS[section.icon]} fixedWidth /><span>{section.label}</span>{badge > 0 && <b>{badge > 99 ? '99+' : badge}</b>}
+        </button>
+      </div>;
+    })}
+  </nav>;
+
+  return <div className={`admin-shell${menuOpen ? ' is-menu-open' : ''}`}>
+    <div className="admin-topbar">
+      <button className="admin-menu-button" type="button" aria-expanded={menuOpen} aria-controls="admin-sidebar" onClick={() => setMenuOpen(open => !open)}>
+        <FontAwesomeIcon icon={menuOpen ? faXmark : faBars} /> <span>Menu</span>
+      </button>
+      <div className="admin-topbar-title"><small>Administration</small><strong>{current.label}</strong></div>
+      <button className="admin-topbar-bell" type="button" aria-label={`Mes notifications${unreadAdmin ? `, ${unreadAdmin} non lues` : ''}`} onClick={() => go('notifications')}><FontAwesomeIcon icon={faBell} />{unreadAdmin > 0 && <b>{unreadAdmin > 9 ? '9+' : unreadAdmin}</b>}</button>
+    </div>
+    <button className="admin-scrim" type="button" tabIndex={menuOpen ? 0 : -1} aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
+    <aside id="admin-sidebar" className="admin-sidebar" aria-label="Menu de l’administration">
       <div className="admin-identity">
         <Avatar src={profile.profilePhoto || profile.shopLogo} name={profile.name} size={42} />
         <div><strong>{profile.name || 'Administrateur'}</strong><small className={adminAccess.isSuper ? 'is-super' : ''}>{adminAccess.roleLabel}</small></div>
       </div>
-      <nav>
-        {sections.map(section => <button key={section.id} type="button" className={section.id === current.id ? 'is-active' : ''} aria-current={section.id === current.id ? 'page' : undefined} onClick={() => go(section.id)}>
-          <FontAwesomeIcon icon={ICONS[section.icon]} fixedWidth /><span>{section.label}</span>
-        </button>)}
-      </nav>
+      {menu}
       <button className="admin-exit" type="button" onClick={() => navigate('#/')}><FontAwesomeIcon icon={faArrowLeft} /> Retour à l’application</button>
     </aside>
-    <div className="admin-mobile-tabs" role="tablist" aria-label="Sections">
-      {sections.map(section => <button key={section.id} type="button" role="tab" aria-selected={section.id === current.id} className={section.id === current.id ? 'is-active' : ''} onClick={() => go(section.id)}><FontAwesomeIcon icon={ICONS[section.icon]} /> {section.label}</button>)}
-    </div>
     <section className="admin-content">
       <Suspense fallback={<StateBlock loading />}>
         {current.id === 'tableau' && <AdminDashboard go={go} can={can} />}
-        {current.id === 'activite' && <AdminActivity isSuper={adminAccess.isSuper} />}
-        {['utilisateurs', 'boutiques', 'produits', 'stories', 'commandes', 'retours', 'retraits', 'annonces'].includes(current.id) && <AdminModeration section={current.id} can={can} />}
+        {current.id === 'activite' && (route.sub ? <ActivityDetail id={route.sub} go={go} can={can} /> : <AdminActivity isSuper={adminAccess.isSuper} />)}
+        {current.id === 'notifications' && <AdminNotifications />}
+        {current.id === 'kyc' && <AdminKyc onChange={refreshCounts} />}
+        {MODERATION_SECTIONS.includes(current.id) && <AdminModeration section={current.id} can={can} sub={route.sub} onChange={refreshCounts} />}
         {current.id === 'equipe' && <AdminTeam />}
         {['parametres', 'audit'].includes(current.id) && <AdminSettings section={current.id} />}
       </Suspense>
@@ -60,52 +109,91 @@ export function AdminPage() {
   </div>;
 }
 
-function MiniBars({ data, label }) {
-  const max = Math.max(1, ...(data || []).map(item => item.count));
-  return <figure className="admin-bars" aria-label={label}>
-    <figcaption>{label}</figcaption>
-    <div className="admin-bars-track">
-      {(data || []).map(item => <span key={item.day} title={`${new Date(item.day).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })} : ${item.count}`} style={{ height: `${Math.max(4, (item.count / max) * 100)}%` }} />)}
+/* ------------------------------ Tableau de bord ------------------------------ */
+const PERIODS = [
+  { id: '24h', label: '24 h', text: 'sur les dernières 24 heures' },
+  { id: '7d', label: '7 jours', text: 'sur les 7 derniers jours' },
+  { id: '30d', label: '30 jours', text: 'sur les 30 derniers jours' },
+  { id: '90d', label: '90 jours', text: 'sur les 90 derniers jours' },
+  { id: 'all', label: 'Tout', text: 'depuis le lancement' }
+];
+
+function bucketLabel(at, unit) {
+  const date = new Date(at);
+  if (unit === 'hour') return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (unit === 'month') return date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
+  if (unit === 'week') return `sem. du ${date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}`;
+  return date.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' });
+}
+
+function Bars({ series, field, label, unit, money = false }) {
+  const values = (series || []).map(item => Number(item[field]) || 0);
+  const max = Math.max(1, ...values);
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return <figure className="admin-bars">
+    <figcaption><span>{label}</span><strong>{money ? formatFc(total) : total.toLocaleString('fr-FR')}</strong></figcaption>
+    <div className="admin-bars-track" role="img" aria-label={`${label} : ${money ? formatFc(total) : total}`}>
+      {(series || []).map(item => <span key={item.at} title={`${bucketLabel(item.at, unit)} : ${money ? formatFc(item[field]) : item[field]}`} style={{ height: `${Math.max(3, ((Number(item[field]) || 0) / max) * 100)}%` }} className={Number(item[field]) ? '' : 'is-zero'} />)}
     </div>
-    <div className="admin-bars-axis"><span>il y a 14 j</span><span>aujourd’hui</span></div>
+    <div className="admin-bars-axis"><span>{series?.length ? bucketLabel(series[0].at, unit) : ''}</span><span>{series?.length ? bucketLabel(series[series.length - 1].at, unit) : ''}</span></div>
   </figure>;
 }
 
 function AdminDashboard({ go, can }) {
-  const { data, loading, error, reload } = useRpc('admin_dashboard', {});
-  if (!data) return <><SectionHeader title="Tableau de bord" description="Vue d’ensemble de SokoTN." /><StateBlock loading={loading} error={error} onRetry={reload} /></>;
+  const [period, setPeriod] = useState(() => localStorage.getItem('sokotn.admin.period') || '7d');
+  const { data, loading, error, reload } = useRpc('admin_dashboard', { p_period: period }, [period]);
+  const periodInfo = PERIODS.find(item => item.id === period) || PERIODS[1];
+  const choose = id => { setPeriod(id); try { localStorage.setItem('sokotn.admin.period', id); } catch { /* ignoré */ } };
+  const header = <SectionHeader title="Tableau de bord" description={`Synthèse ${periodInfo.text}.`}>
+    <div className="admin-segmented" role="radiogroup" aria-label="Période">{PERIODS.map(item => <button key={item.id} type="button" role="radio" aria-checked={period === item.id} className={period === item.id ? 'is-active' : ''} onClick={() => choose(item.id)}>{item.label}</button>)}</div>
+    <button className="button button-outline button-sm" type="button" onClick={reload} disabled={loading}>Actualiser</button>
+  </SectionHeader>;
+  if (!data) return <>{header}<StateBlock loading={loading} error={error} onRetry={reload} /></>;
+
   const kpis = [
-    { label: 'Clients', value: data.clients, hint: `+${data.newUsers7d} inscrits en 7 jours` },
-    { label: 'Vendeurs', value: data.sellers, hint: `${data.shopsCertified} boutiques certifiées` },
-    { label: 'Produits en ligne', value: data.products, hint: `${data.shopsActive} boutiques actives` },
-    { label: 'Commandes', value: data.ordersTotal, hint: `${data.ordersToday} aujourd’hui · ${data.ordersPending} en cours` },
-    { label: 'Ventes livrées', value: formatFc(data.revenueDelivered), hint: `${formatFc(data.revenue30d)} commandés sur 30 jours` },
-    { label: 'Messages (7 j)', value: data.messages7d, hint: 'Contenu privé, jamais affiché' }
+    { label: 'Nouveaux clients', value: data.newClients, hint: `${data.clients.toLocaleString('fr-FR')} clients au total` },
+    { label: 'Nouveaux vendeurs', value: data.newSellers, hint: `${data.sellers.toLocaleString('fr-FR')} vendeurs · ${data.shopsCertified} certifiés` },
+    { label: 'Commandes', value: data.orders, hint: `${data.ordersDelivered} livrées · ${data.ordersCancelled} annulées` },
+    { label: 'Montant commandé', value: formatFc(data.revenue), hint: `${formatFc(data.revenueDelivered)} livrés · panier moyen ${formatFc(data.averageBasket)}` },
+    { label: 'Nouveaux produits', value: data.newProducts, hint: `${data.products.toLocaleString('fr-FR')} produits en ligne` },
+    { label: 'Utilisateurs actifs', value: data.activeUsers, hint: `${data.logins} connexions` },
+    { label: 'Messages échangés', value: data.messages, hint: `${data.conversations} nouvelles discussions · contenu privé` },
+    { label: 'Avis et KYC', value: data.reviews, hint: `avis publiés · ${data.kycSubmitted} KYC envoyés` }
   ];
   const todo = [
-    { id: 'boutiques', permission: 'shops.certify', count: data.pendingCertifications, label: 'Certifications à examiner' },
+    { id: 'kyc', permission: 'shops.certify', count: data.pendingCertifications, label: 'KYC à vérifier' },
     { id: 'stories', permission: 'stories.moderate', count: data.pendingReports, label: 'Stories signalées' },
-    { id: 'retraits', permission: 'payouts.view', count: data.pendingPayouts, label: 'Retraits à traiter' },
+    { id: 'retraits', permission: 'payouts.view', count: data.pendingPayouts, label: 'Retraits à payer' },
     { id: 'retours', permission: 'returns.manage', count: data.pendingReturns, label: 'Retours en attente' },
+    { id: 'commandes', permission: 'orders.view', count: data.ordersPending, label: 'Commandes en cours' },
     { id: 'utilisateurs', permission: 'users.view', count: data.blockedUsers, label: 'Comptes bloqués' },
     { id: 'boutiques', permission: 'shops.view', count: data.shopsSuspended, label: 'Boutiques suspendues' }
   ].filter(item => can(item.permission));
+
   return <>
-    <SectionHeader title="Tableau de bord" description="Vue d’ensemble de SokoTN, mise à jour à chaque ouverture."><button className="button button-outline button-sm" type="button" onClick={reload}>Actualiser</button></SectionHeader>
-    <div className="admin-kpis">{kpis.map(kpi => <article key={kpi.label} className="admin-kpi"><span>{kpi.label}</span><strong>{typeof kpi.value === 'number' ? kpi.value.toLocaleString('fr-FR') : kpi.value}</strong><small>{kpi.hint}</small></article>)}</div>
+    {header}
+    <div className={`admin-kpis${loading ? ' is-loading' : ''}`}>{kpis.map(kpi => <article key={kpi.label} className="admin-kpi"><span>{kpi.label}</span><strong>{typeof kpi.value === 'number' ? kpi.value.toLocaleString('fr-FR') : kpi.value}</strong><small>{kpi.hint}</small></article>)}</div>
     <div className="admin-dash-grid">
-      <div className="admin-card"><MiniBars data={data.signupsByDay} label="Inscriptions par jour" /></div>
-      <div className="admin-card"><MiniBars data={data.ordersByDay} label="Commandes par jour" /></div>
+      <div className="admin-card"><Bars series={data.series} field="signups" label="Inscriptions" unit={data.unit} /></div>
+      <div className="admin-card"><Bars series={data.series} field="orders" label="Commandes" unit={data.unit} /></div>
+      <div className="admin-card"><Bars series={data.series} field="revenue" label="Montant commandé" unit={data.unit} money /></div>
+    </div>
+    <div className="admin-dash-grid two">
       <div className="admin-card admin-todo">
-        <h3>À traiter</h3>
+        <h3>À traiter maintenant</h3>
         {todo.map(item => <button key={item.label} type="button" onClick={() => go(item.id)} className={item.count > 0 ? 'has-items' : ''}><span>{item.label}</span><b>{item.count}</b><FontAwesomeIcon icon={faArrowRight} /></button>)}
+      </div>
+      <div className="admin-card admin-top">
+        <h3>Meilleures boutiques {periodInfo.text}</h3>
+        {data.topShops?.length ? <ol>{data.topShops.map(shop => <li key={shop.id}><Avatar src={shop.logoUrl} name={shop.name} size={32} /><span><strong>{shop.name}</strong><small>{shop.orders} commande{shop.orders > 1 ? 's' : ''}</small></span><b>{formatFc(shop.revenue)}</b></li>)}</ol> : <p className="admin-hint">Aucune vente sur cette période.</p>}
       </div>
     </div>
   </>;
 }
 
+/* ------------------------------ Activité en direct ------------------------------ */
 function AdminActivity({ isSuper }) {
-  const { adminAccess, setAdminAccess, setNotice } = useApp();
+  const { adminAccess, navigate, setAdminAccess, setNotice } = useApp();
   const [family, setFamily] = useState('');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -132,7 +220,7 @@ function AdminActivity({ isSuper }) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_events' }, payload => {
         const event = payload.new;
         if (family && !event.event_type.startsWith(family)) return;
-        setItems(current => current.some(item => item.id === event.id) ? current : [event, ...current].slice(0, 300));
+        setItems(current => current.some(item => item.id === event.id) ? current : [{ ...event, isNew: true }, ...current].slice(0, 300));
       })
       .subscribe(status => setLive(status === 'SUBSCRIBED'));
     return () => { void supabase.removeChannel(channel); };
@@ -161,30 +249,97 @@ function AdminActivity({ isSuper }) {
 
   const families = [
     { id: '', label: 'Tout' }, { id: 'user.', label: 'Comptes' }, { id: 'shop.', label: 'Boutiques' }, { id: 'product.', label: 'Produits' },
-    { id: 'order.', label: 'Commandes' }, { id: 'story.', label: 'Stories' }, { id: 'message.', label: 'Messages' },
-    { id: 'payout.', label: 'Retraits' }, { id: 'return.', label: 'Retours' }, { id: 'certification.', label: 'Certifications' }, { id: 'review.', label: 'Avis' }
+    { id: 'order.', label: 'Commandes' }, { id: 'certification.', label: 'KYC' }, { id: 'story.', label: 'Stories' }, { id: 'message.', label: 'Messages' },
+    { id: 'conversation.', label: 'Discussions' }, { id: 'payout.', label: 'Retraits' }, { id: 'return.', label: 'Retours' }, { id: 'review.', label: 'Avis' }, { id: 'coupon.', label: 'Promos' }
   ];
 
   return <>
-    <SectionHeader title="Activité en direct" description={isSuper ? 'Chaque action des utilisateurs apparaît ici et vous est notifiée (sauf les types mis en sourdine).' : 'Chaque action des utilisateurs apparaît ici en temps réel.'}>
+    <SectionHeader title="Activité en direct" description={isSuper ? 'Chaque action des utilisateurs apparaît ici et vous est notifiée (sauf les types que vous mettez en sourdine). Touchez une ligne pour voir le détail.' : 'Chaque action des utilisateurs apparaît ici en temps réel. Touchez une ligne pour voir le détail.'}>
       <span className={`admin-live${live ? ' is-on' : ''}`}><FontAwesomeIcon icon={faCircle} /> {live ? 'En direct' : 'Connexion…'}</span>
-      {isSuper && <button className="button button-outline button-sm" type="button" onClick={() => setMutedOpen(open => !open)}><FontAwesomeIcon icon={faBellSlash} /> Notifications</button>}
+      <button className="button button-outline button-sm" type="button" onClick={() => setMutedOpen(open => !open)}><FontAwesomeIcon icon={faBellSlash} /> Notifications</button>
     </SectionHeader>
     {mutedOpen && <div className="admin-card admin-muted">
       <h3>Quelles actions doivent vous être notifiées ?</h3>
-      <p>Par défaut, vous recevez une notification pour chaque action, sans exception. Décochez les types trop fréquents (ils restent visibles ici).</p>
+      <p>{isSuper ? 'Par défaut, vous recevez une notification pour chaque action, sans exception.' : 'Vous recevez les notifications liées à votre rôle.'} Décochez les types trop fréquents : ils restent visibles ici.</p>
       <div className="admin-muted-grid">{EVENT_FAMILIES.map(item => <label key={item.id} className="admin-check"><input type="checkbox" checked={!muted.has(item.id)} onChange={event => setMuted(current => { const next = new Set(current); if (event.target.checked) next.delete(item.id); else next.add(item.id); return next; })} />{item.label}</label>)}</div>
       <div className="button-row"><button className="button button-primary button-sm" type="button" disabled={savingMuted} onClick={saveMuted}>{savingMuted ? 'Enregistrement…' : 'Enregistrer'}</button><button className="button button-ghost button-sm" type="button" onClick={() => setMuted(new Set())}>Tout activer</button></div>
     </div>}
     <div className="admin-chips">{families.map(item => <button key={item.id} type="button" className={family === item.id ? 'is-active' : ''} onClick={() => setFamily(item.id)}>{item.label}</button>)}</div>
     <StateBlock loading={loading && !items.length} error={error} empty={!loading && !error && !items.length} emptyText="Aucune activité pour l’instant." />
     {items.length > 0 && <ol className="admin-feed">
-      {items.map(item => <li key={item.id} className={`admin-feed-item kind-${item.event_type.split('.')[0]}`}>
-        <Avatar src={item.actor_avatar} name={item.actor_name || item.title} size={34} />
-        <div><strong>{item.title}</strong><p>{item.body}</p></div>
-        <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time>
+      {items.map(item => <li key={item.id}>
+        <button type="button" className={`admin-feed-item kind-${item.event_type.split('.')[0]}${item.isNew ? ' is-new' : ''}`} onClick={() => navigate(`#/admin/activite/${item.id}`)}>
+          <Avatar src={item.actor_avatar} name={item.actor_name || item.title} size={34} />
+          <div><strong>{item.title}</strong><p>{item.body}</p></div>
+          <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time>
+        </button>
       </li>)}
     </ol>}
     {hasMore && <div className="admin-pager"><button className="button button-outline button-sm" type="button" onClick={loadMore}>Voir plus</button></div>}
+  </>;
+}
+
+const TARGET_SECTION = {
+  user: ['utilisateurs', 'users.view'], shop: ['boutiques', 'shops.view'], product: ['produits', 'products.manage'], order: ['commandes', 'orders.view'],
+  story: ['stories', 'stories.moderate'], return: ['retours', 'returns.manage'], payout: ['retraits', 'payouts.view'], kyc: ['kyc', 'shops.certify'],
+  review: ['avis', 'reviews.moderate'], coupon: ['promos', 'shops.manage']
+};
+
+function ActivityDetail({ id, go, can }) {
+  const { navigate, openStore } = useApp();
+  const { data, loading, error, reload } = useRpc('admin_activity_event', { p_id: Number(id) }, [id]);
+  const back = <button className="button button-ghost button-sm" type="button" onClick={() => navigate('#/admin/activite')}><FontAwesomeIcon icon={faArrowLeft} /> Toute l’activité</button>;
+  if (!data) return <>{back}<StateBlock loading={loading} error={error} onRetry={reload} /></>;
+  const { actor, target } = data;
+  const family = EVENT_FAMILIES.find(item => item.id === data.eventType)?.label || data.eventType;
+  const link = target && TARGET_SECTION[target.kind];
+  return <>
+    {back}
+    <article className="admin-card admin-event">
+      <header><span className={`admin-event-kind kind-${data.eventType.split('.')[0]}`}>{family}</span><time dateTime={data.createdAt}>{formatDateTime(data.createdAt)} · {timeAgo(data.createdAt)}</time></header>
+      <h2>{data.title}</h2>
+      <p className="admin-event-body">{data.body}</p>
+      <div className="admin-event-grid">
+        <section>
+          <h3>Auteur de l’action</h3>
+          {actor ? <div className="admin-who"><Avatar src={actor.avatar} name={actor.name} size={44} /><div><strong>{actor.name || 'Sans nom'}{actor.shopId && <SellerBadge />}</strong><small>{actor.email}{actor.phone ? ` · ${actor.phone}` : ''}</small>{actor.shopName && <small>Boutique : {actor.shopName}</small>}{actor.blocked && <small className="danger-text">Compte bloqué</small>}</div></div> : <p className="admin-hint">Action automatique ou compte supprimé.</p>}
+          {actor && can('users.view') && <button className="button button-outline button-sm" type="button" onClick={() => navigate(`#/admin/utilisateurs/${actor.id}`)}>Voir la fiche du compte</button>}
+        </section>
+        <section>
+          <h3>Élément concerné</h3>
+          {target ? <div className="admin-who">{target.image ? <img className="admin-thumb" src={target.image} alt="" /> : null}<div><strong>{target.title}</strong><small>{target.subtitle}</small></div></div> : <p className="admin-hint">{data.targetId ? 'Cet élément a été supprimé depuis.' : 'Aucun élément lié.'}</p>}
+          <div className="button-row">
+            {target?.kind === 'shop' && <button className="button button-outline button-sm" type="button" onClick={() => openStore(target.id)}>Voir la vitrine</button>}
+            {link && can(link[1]) && <button className="button button-outline button-sm" type="button" onClick={() => go(target.kind === 'user' ? `utilisateurs/${target.id}` : link[0])}>Ouvrir « {ADMIN_SECTIONS.find(section => section.id === link[0])?.label} »</button>}
+          </div>
+        </section>
+      </div>
+      {data.related?.length > 0 && <section className="admin-event-related">
+        <h3>Autres actions récentes de ce compte</h3>
+        <ol className="admin-feed">{data.related.map(item => <li key={item.id}><button type="button" className="admin-feed-item" onClick={() => navigate(`#/admin/activite/${item.id}`)}><span /><div><strong>{item.title}</strong><p>{item.body}</p></div><time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time></button></li>)}</ol>
+      </section>}
+    </article>
+  </>;
+}
+
+/* ------------------------------ Mes notifications ------------------------------ */
+function AdminNotifications() {
+  const { databaseNotifications, markNotificationsRead, navigate } = useApp();
+  const [filter, setFilter] = useState('all');
+  const list = (databaseNotifications || []).filter(item => filter === 'all' || (filter === 'unread' ? !item.read_at : item.kind === 'admin'));
+  const unread = (databaseNotifications || []).filter(item => !item.read_at);
+  return <>
+    <SectionHeader title="Mes notifications" description="Toutes les notifications de votre compte, y compris celles de l’activité. Touchez-en une pour voir le détail.">
+      {unread.length > 0 && <button className="button button-outline button-sm" type="button" onClick={() => markNotificationsRead(unread.map(item => item.id))}>Tout marquer comme lu</button>}
+    </SectionHeader>
+    <div className="admin-chips">{[{ id: 'all', label: 'Toutes' }, { id: 'unread', label: `Non lues${unread.length ? ` (${unread.length})` : ''}` }, { id: 'admin', label: 'Activité' }].map(item => <button key={item.id} type="button" className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
+    <StateBlock empty={!list.length} emptyText="Aucune notification." />
+    {list.length > 0 && <ol className="admin-feed">{list.map(item => <li key={item.id}>
+      <button type="button" className={`admin-feed-item${item.read_at ? '' : ' is-unread'}`} onClick={() => { markNotificationsRead([item.id]); navigate(item.kind === 'admin' && item.link ? item.link : `#/notifications/${item.id}`); }}>
+        <span className="admin-notif-icon"><FontAwesomeIcon icon={item.kind === 'admin' ? faBolt : faBell} /></span>
+        <div><strong>{item.title}</strong><p>{item.body}</p></div>
+        <time dateTime={item.created_at}>{timeAgo(item.created_at)}</time>
+      </button>
+    </li>)}</ol>}
   </>;
 }

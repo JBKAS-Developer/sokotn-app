@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { SellerAvatarMark } from '../../components/SellerMark.jsx';
 import { faCircleCheck, faLocationDot, faPhone, faStar, faStore, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { money } from '../../app/shared.jsx';
 import { timeLabel, dayLabel } from './chatUtils.js';
@@ -45,7 +46,7 @@ export default function ContactPanel({
       </header>
       <div className="contact-panel-body">
         <section className="contact-identity">
-          <span className="contact-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}{online && <i className="online-dot" />}</span>
+          <span className="contact-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}{(isShop || row.isShop) && <SellerAvatarMark />}{online && <i className="online-dot" />}</span>
           <h2>{row.name}{shop?.certified && <FontAwesomeIcon className="contact-certified" icon={faCircleCheck} title="Boutique certifiée" />}</h2>
           <p>{isShop ? [shop.location || 'Goma', status].filter(Boolean).join(' · ') : [status || 'Client SokoTN', contact?.memberSince && `membre depuis ${new Date(contact.memberSince).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`].filter(Boolean).join(' · ')}</p>
           {isShop && <div className="contact-actions">

@@ -6,9 +6,10 @@ export const PERMISSIONS = [
   { id: 'users.view', group: 'Utilisateurs', label: 'Consulter les comptes', can: 'Rechercher un utilisateur et voir son nom, son e-mail, son téléphone, son type de compte et sa date d’inscription.', cannot: 'Ne peut pas bloquer ni modifier un compte.' },
   { id: 'users.manage', group: 'Utilisateurs', label: 'Bloquer / débloquer des comptes', can: 'Suspendre un compte (connexion impossible, boutique masquée) puis le rétablir.', cannot: 'Ne peut pas bloquer un super administrateur (sauf s’il l’est lui-même) ni son propre compte.' },
   { id: 'shops.view', group: 'Boutiques', label: 'Consulter les boutiques', can: 'Voir toutes les boutiques, leur propriétaire, leurs produits et leurs ventes.', cannot: 'Ne peut pas suspendre une boutique.' },
-  { id: 'shops.manage', group: 'Boutiques', label: 'Suspendre / réactiver des boutiques', can: 'Masquer une boutique aux clients et la remettre en ligne. Le vendeur est prévenu.', cannot: 'Ne touche pas aux certifications.' },
-  { id: 'shops.certify', group: 'Boutiques', label: 'Certifier les boutiques', can: 'Examiner les documents envoyés par les vendeurs et accorder ou refuser le badge « Certifiée ».', cannot: 'Ne peut pas suspendre une boutique.' },
+  { id: 'shops.manage', group: 'Boutiques', label: 'Suspendre des boutiques et codes promo', can: 'Masquer une boutique aux clients et la remettre en ligne, désactiver un code promo abusif. Le vendeur est prévenu.', cannot: 'Ne touche pas aux vérifications KYC.' },
+  { id: 'shops.certify', group: 'Boutiques', label: 'Vérifier les KYC', can: 'Voir les pièces d’identité envoyées par les vendeurs, accepter ou refuser la vérification (le vendeur reçoit une notification et un e-mail).', cannot: 'Ne peut pas suspendre une boutique.' },
   { id: 'products.manage', group: 'Contenu', label: 'Modérer les produits', can: 'Voir tous les produits et retirer (archiver) un produit interdit ou trompeur, puis le rétablir.', cannot: 'Ne modifie pas le prix ni la description d’un vendeur.' },
+  { id: 'reviews.moderate', group: 'Contenu', label: 'Modérer les avis clients', can: 'Lire tous les avis et supprimer un avis injurieux, faux ou hors sujet. L’auteur est prévenu.', cannot: 'Ne peut pas modifier le texte d’un avis.' },
   { id: 'stories.moderate', group: 'Contenu', label: 'Modérer les stories', can: 'Voir les stories signalées, les supprimer ou classer les signalements.', cannot: 'Aucun accès aux commandes ni à l’argent.' },
   { id: 'orders.view', group: 'Commandes et argent', label: 'Consulter les commandes', can: 'Voir toutes les commandes : client, boutique, montant, adresse de livraison, statut.', cannot: 'Ne peut pas annuler une commande.' },
   { id: 'orders.manage', group: 'Commandes et argent', label: 'Annuler des commandes', can: 'Annuler une commande non livrée (fraude, litige).', cannot: 'Ne peut pas rembourser automatiquement.' },
@@ -24,16 +25,20 @@ export const PERMISSIONS = [
 export const PERMISSION_GROUPS = [...new Set(PERMISSIONS.map(item => item.group))];
 
 export const ADMIN_SECTIONS = [
-  { id: 'tableau', label: 'Tableau de bord', icon: 'gauge', permission: 'dashboard.view' },
+  { id: 'tableau', label: 'Tableau de bord', icon: 'gauge', permission: 'dashboard.view', group: 'Pilotage' },
   { id: 'activite', label: 'Activité en direct', icon: 'bolt', permission: 'activity.view' },
-  { id: 'utilisateurs', label: 'Utilisateurs', icon: 'users', permission: 'users.view' },
-  { id: 'boutiques', label: 'Boutiques', icon: 'store', permission: 'shops.view', also: ['shops.certify'] },
-  { id: 'produits', label: 'Produits', icon: 'box', permission: 'products.manage' },
-  { id: 'stories', label: 'Stories signalées', icon: 'flag', permission: 'stories.moderate' },
-  { id: 'commandes', label: 'Commandes', icon: 'receipt', permission: 'orders.view' },
-  { id: 'retours', label: 'Retours et litiges', icon: 'rotate', permission: 'returns.manage' },
-  { id: 'retraits', label: 'Retraits vendeurs', icon: 'wallet', permission: 'payouts.view' },
-  { id: 'annonces', label: 'Annonces', icon: 'bullhorn', permission: 'broadcast.send' },
+  { id: 'notifications', label: 'Mes notifications', icon: 'bell', permission: '' },
+  { id: 'utilisateurs', label: 'Utilisateurs', icon: 'users', permission: 'users.view', group: 'Comptes et boutiques' },
+  { id: 'kyc', label: 'Vérifications KYC', icon: 'idcard', permission: 'shops.certify', badge: 'pendingCertifications' },
+  { id: 'boutiques', label: 'Boutiques', icon: 'store', permission: 'shops.view' },
+  { id: 'produits', label: 'Produits', icon: 'box', permission: 'products.manage', group: 'Contenu' },
+  { id: 'avis', label: 'Avis clients', icon: 'star', permission: 'reviews.moderate' },
+  { id: 'stories', label: 'Stories signalées', icon: 'flag', permission: 'stories.moderate', badge: 'pendingReports' },
+  { id: 'commandes', label: 'Commandes', icon: 'receipt', permission: 'orders.view', group: 'Commandes et argent' },
+  { id: 'retours', label: 'Retours et litiges', icon: 'rotate', permission: 'returns.manage', badge: 'pendingReturns' },
+  { id: 'retraits', label: 'Retraits vendeurs', icon: 'wallet', permission: 'payouts.view', badge: 'pendingPayouts' },
+  { id: 'promos', label: 'Codes promo', icon: 'percent', permission: 'shops.manage' },
+  { id: 'annonces', label: 'Annonces', icon: 'bullhorn', permission: 'broadcast.send', group: 'Application' },
   { id: 'equipe', label: 'Équipe et rôles', icon: 'shield', permission: 'team.manage' },
   { id: 'parametres', label: 'Paramètres', icon: 'gear', permission: 'settings.manage' },
   { id: 'audit', label: 'Journal d’audit', icon: 'clipboard', permission: 'audit.view' }
@@ -98,7 +103,11 @@ export const AUDIT_LABELS = {
   'team.remove': 'a retiré un membre de l’équipe',
   'role.save': 'a enregistré un rôle',
   'role.delete': 'a supprimé un rôle',
-  'settings.update': 'a modifié les paramètres'
+  'settings.update': 'a modifié les paramètres',
+  'review.delete': 'a supprimé un avis client',
+  'coupon.disable': 'a désactivé un code promo',
+  'coupon.enable': 'a réactivé un code promo',
+  'certification.email': 'a renvoyé l’e-mail de décision KYC'
 };
 
 export const ORDER_STATUS = {

@@ -485,11 +485,11 @@ export function getRoute() {
   const callbackParams = new URLSearchParams(`${location.search.replace(/^\?/, '')}&${hashQuery}`);
   if (['access_token', 'refresh_token', 'error', 'error_description', 'code'].some(key => callbackParams.has(key))
     || callbackParams.get('type') === 'recovery') {
-    return { page: 'compte', id: '' };
+    return { page: 'compte', id: '', sub: '' };
   }
-  const [page = '', id = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  const [page = '', id = '', sub = ''] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const aliases = { favoris: 'enregistres', favorites: 'enregistres', saved: 'enregistres', cart: 'panier', account: 'compte' };
-  return { page: aliases[page] || page || 'accueil', id: decodeURIComponent(id) };
+  return { page: aliases[page] || page || 'accueil', id: decodeURIComponent(id), sub: decodeURIComponent(sub) };
 }
 
 export function getAuthCallbackNotice() {

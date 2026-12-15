@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { CATEGORY_ICONS, MENU_CATEGORIES, imageSource, money, normalizeSearchText, productImageSource } from '../app/shared.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowRight, faBolt, faCheck, faChevronDown, faChevronRight, faCircleCheck, faCircleQuestion, faCommentDots, faHeart, faHouse, faMagnifyingGlass, faMoneyBillWave, faPaperPlane, faPlus, faRobot, faShoppingBag, faShoppingCart, faStore, faTag, faTriangleExclamation, faTruckFast, faUser, faWandMagicSparkles, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { SellerAvatarMark, SellerBadge } from './SellerMark.jsx';
+import { faArrowRight, faBolt, faCheck, faChevronDown, faChevronRight, faCircleCheck, faCircleQuestion, faCommentDots, faHeart, faHouse, faMagnifyingGlass, faMoneyBillWave, faPaperPlane, faPlus, faRobot, faShieldHalved, faShoppingBag, faShoppingCart, faStore, faTag, faTriangleExclamation, faTruckFast, faUser, faWandMagicSparkles, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { CATEGORIES } from '../../data.js';
 import logo from '../assets/sokotn-logo.png';
 import { DEFAULT_RATE } from '../lib/currency.js';
@@ -35,7 +36,7 @@ export function ProductCard({ product, compact = false }) {
       </div>
       <div className="product-body">
         <button className="product-shop" type="button" onClick={() => openStore(product.shopId)}>
-          <span>{product.shopName || 'Boutique locale'}</span>
+          <SellerBadge className="is-xs" /><span>{product.shopName || 'Boutique locale'}</span>
           {product.certified && <FontAwesomeIcon className="product-shop-verified" icon={faCircleCheck} title="Boutique certifiée" />}
         </button>
         <button className="product-name" type="button" onClick={() => openProduct(product)}>{product.name}</button>
@@ -130,7 +131,7 @@ export function ShopCard({ shop }) {
   const categoryLabel = CATEGORIES.find(category => category.id === shop.category)?.short
     || MENU_CATEGORIES.find(category => category.shopCategoryId === shop.category)?.label;
   return <button className="shop-card" type="button" key={shop.id} onClick={() => openStore(shop.id)}>
-    <span className="shop-card-logo">{shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <b>{shop.name?.trim().charAt(0).toUpperCase() || 'B'}</b>}</span>
+    <span className="shop-card-logo">{shop.logoUrl ? <img src={shop.logoUrl} alt="" loading="lazy" /> : <b>{shop.name?.trim().charAt(0).toUpperCase() || 'B'}</b>}<SellerAvatarMark /></span>
     <span className="shop-card-copy">
       <strong><span className="shop-card-name">{shop.name}</span>{shop.certified && <FontAwesomeIcon icon={faCircleCheck} title="Boutique certifiée" />}</strong>
       <small>{[categoryLabel, shop.location || 'Goma'].filter(Boolean).join(' · ')}</small>
@@ -140,10 +141,7 @@ export function ShopCard({ shop }) {
 }
 
 export function CategoryDrawer() {
-  const { expandedCategory, menuOpen, navigate, openCategory, products, profile, setAccountView, setExpandedCategory, setMenuOpen, setSellerView, subcategoryCount } = useApp();
-  const drawerProfileName = profile?.name || 'Se connecter';
-  const drawerProfileImage = profile?.profilePhoto || profile?.shopLogo;
-  const drawerProfileInitials = (profile?.name || '').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr');
+  const { adminAccess, expandedCategory, menuOpen, navigate, openCategory, products, setExpandedCategory, setMenuOpen, subcategoryCount } = useApp();
   return (
     <>
       <button className={`drawer-backdrop${menuOpen ? ' is-open' : ''}`} type="button" tabIndex={menuOpen ? 0 : -1} aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
@@ -152,23 +150,11 @@ export function CategoryDrawer() {
           <img className="drawer-logo" src={logo} alt="SokoTN" />
           <button className="icon-button" type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)}><FontAwesomeIcon icon={faXmark} /></button>
         </div>
-        <button className="drawer-profile" type="button" onClick={() => {
-          if (profile?.type === 'vendeur') {
-            setSellerView('overview');
-            setAccountView('seller');
-          }
-          navigate('#/compte');
-        }}>
-          <span className="avatar">{drawerProfileImage ? <img src={drawerProfileImage} alt="" /> : profile ? drawerProfileInitials : <FontAwesomeIcon icon={faUser} />}</span>
-          <span><strong>{profile?.type === 'vendeur' ? profile.shopName || 'Ma boutique' : drawerProfileName}</strong><small>{profile?.type === 'vendeur' ? 'Gérer ma boutique' : profile ? 'Mon compte' : 'Connexion ou inscription'}</small></span>
+        {adminAccess && <button className="drawer-admin" type="button" onClick={() => { setMenuOpen(false); navigate('#/admin'); }}>
+          <span className="drawer-admin-icon"><FontAwesomeIcon icon={faShieldHalved} /></span>
+          <span><strong>Admin</strong><small>{adminAccess.roleLabel}</small></span>
           <FontAwesomeIcon icon={faChevronRight} />
-        </button>
-        <nav className="drawer-links" aria-label="Raccourcis" onClick={() => setMenuOpen(false)}>
-          <a href="#/"><FontAwesomeIcon icon={faHouse} />Accueil</a>
-          <a href="#/catalogue"><FontAwesomeIcon icon={faMagnifyingGlass} />Tout le catalogue</a>
-          <a href="#/boutiques"><FontAwesomeIcon icon={faStore} />Boutiques</a>
-          <a href="#/enregistres"><FontAwesomeIcon icon={faHeart} />Favoris</a>
-        </nav>
+        </button>}
         <p className="drawer-title">Catégories</p>
         <div className="drawer-list">
           {MENU_CATEGORIES.map(category => {
