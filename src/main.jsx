@@ -166,8 +166,9 @@ function App() {
   const [profileSyncStatus, setProfileSyncStatus] = useState('idle');
   const [profileAvatarFailed, setProfileAvatarFailed] = useState(false);
   const [profileSyncError, setProfileSyncError] = useState('');
-  const [schemaFeatures, setSchemaFeatures] = useState({ productCurrency: false, messageExtras: false, contacts: false });
+  const [schemaFeatures, setSchemaFeatures] = useState({ productCurrency: false, messageExtras: false, contacts: false, messageActions: false });
   const [conversationContacts, setConversationContacts] = useState({});
+  const [messageStates, setMessageStates] = useState({});
   const { onlineIds, activity: chatActivity, sendActivity } = useChatRealtime(supabase, profile?.id);
   const schemaFeaturesRef = useRef(schemaFeatures);
   schemaFeaturesRef.current = schemaFeatures;
@@ -533,11 +534,11 @@ function App() {
         table: 'messages'
       }, payload => {
         const message = payload.new;
-        if (message.sender_id !== profile.id) return;
+        const updated = mapMessage(message, profile.id, profile.type);
         setDatabaseConversations(current => current.map(item => item.id !== message.conversation_id ? item : {
           ...item,
           messages: item.messages.map(existing => existing.id === message.id
-            ? { ...existing, readAt: message.read_at || null, deliveredAt: message.delivered_at || null }
+            ? { ...existing, ...updated, storyContext: updated.storyContext || (updated.deletedAt ? null : existing.storyContext) }
             : existing)
         }));
       })
@@ -691,10 +692,12 @@ function App() {
     }, storyViewer.mediaType === 'video' ? 45_000 : 5_000);
     return () => window.clearTimeout(timer);
   }, [storyViewer, storyPaused, activeStoryIndex, storyQueue.length]);
+  // On ne descend en bas du fil que lorsqu'un message arrive (pas pour une modification).
+  const messageCountKey = databaseConversations.reduce((total, conversation) => total + (conversation.messages?.length || 0), 0);
   useEffect(() => {
     const element = threadScrollRef.current;
     if (route.page === 'messages' && element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
-  }, [route.page, route.id, databaseConversations]);
+  }, [route.page, route.id, messageCountKey]);
   useEffect(() => {
     if (!selectedProduct && !storyViewer && !menuOpen && !storyComposerOpen) return undefined;
     const closeOverlays = event => {
@@ -1071,12 +1074,19 @@ function App() {
 
   // Noms des interlocuteurs, détection des nouvelles colonnes et accusés « distribué ».
   async function loadMessagingExtras(userId, conversationRows) {
-    const [extrasProbe, contactsResult] = await Promise.all([
+    const [extrasProbe, contactsResult, statesResult] = await Promise.all([
       supabase.from('messages').select('delivered_at, attachment_path').limit(1),
-      supabase.rpc('get_conversation_contacts')
+      supabase.rpc('get_conversation_contacts'),
+      supabase.from('message_user_states').select('message_id, starred_at, hidden_at').eq('user_id', userId)
     ]);
     const messageExtras = !extrasProbe.error;
-    setSchemaFeatures(current => ({ ...current, messageExtras, contacts: !contactsResult.error }));
+    const messageActions = !statesResult.error;
+    setSchemaFeatures(current => ({ ...current, messageExtras, messageActions, contacts: !contactsResult.error }));
+    if (messageActions) {
+      setMessageStates(Object.fromEntries((statesResult.data || []).map(row => [row.message_id, {
+        starred: Boolean(row.starred_at), hidden: Boolean(row.hidden_at)
+      }])));
+    }
     if (!contactsResult.error) {
       setConversationContacts(Object.fromEntries((contactsResult.data || []).map(row => [row.conversation_id, {
         userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || ''
@@ -1124,7 +1134,77 @@ function App() {
     navigate(`#/messages/${shopId}`);
   }
 
-  async function sendConversationAttachment({ file, type, duration = null, caption = '' }) {
+  // Actions sur un message : modifier, supprimer, épingler, important.
+  function patchLocalMessage(conversationId, messageId, patch) {
+    setDatabaseConversations(current => current.map(item => item.id !== conversationId ? item : {
+      ...item,
+      messages: item.messages.map(message => message.id === messageId ? { ...message, ...patch } : message)
+    }));
+  }
+
+  function actionsUnavailable() {
+    if (!supabase || !profile?.id) { setNotice('Connectez-vous pour gérer vos messages.'); return true; }
+    if (!schemaFeatures.messageActions) { setNotice('Cette action sera disponible après la mise à jour du serveur.'); return true; }
+    return false;
+  }
+
+  async function editMessage(conversationId, messageId, body) {
+    if (actionsUnavailable()) return false;
+    const { data, error } = await supabase.rpc('edit_message', { p_message_id: messageId, p_body: body });
+    if (error) { setNotice(error.message || 'Impossible de modifier ce message.'); return false; }
+    patchLocalMessage(conversationId, messageId, { text: data?.body ?? body.trim(), editedAt: data?.edited_at || new Date().toISOString() });
+    return true;
+  }
+
+  async function deleteMessageForEveryone(conversationId, message) {
+    if (actionsUnavailable()) return;
+    const { data: attachmentPath, error } = await supabase.rpc('delete_message_for_everyone', { p_message_id: message.id });
+    if (error) { setNotice(error.message || 'Impossible de supprimer ce message.'); return; }
+    patchLocalMessage(conversationId, message.id, { text: '', attachment: null, storyContext: null, pinnedAt: null, deletedAt: new Date().toISOString() });
+    if (attachmentPath) {
+      const { error: storageError } = await supabase.storage.from('message-attachments').remove([attachmentPath]);
+      if (storageError) console.info('Pièce jointe non effacée du stockage.', storageError);
+    }
+  }
+
+  async function setMessageState(messageId, patch) {
+    if (actionsUnavailable()) return false;
+    const previous = messageStates[messageId] || {};
+    const next = { ...previous, ...patch };
+    setMessageStates(current => ({ ...current, [messageId]: next }));
+    const { error } = await supabase.from('message_user_states').upsert({
+      message_id: messageId,
+      user_id: profile.id,
+      starred_at: next.starred ? new Date().toISOString() : null,
+      hidden_at: next.hidden ? new Date().toISOString() : null
+    });
+    if (error) {
+      setMessageStates(current => ({ ...current, [messageId]: previous }));
+      setNotice(error.message || 'Impossible d’enregistrer ce changement.');
+      return false;
+    }
+    return true;
+  }
+
+  async function deleteMessageForMe(message) {
+    if (await setMessageState(message.id, { hidden: true })) setNotice('Message supprimé pour vous.');
+  }
+
+  async function toggleMessageStar(message) {
+    const starred = !messageStates[message.id]?.starred;
+    if (await setMessageState(message.id, { starred })) setNotice(starred ? 'Message marqué comme important.' : 'Message retiré des importants.');
+  }
+
+  async function toggleMessagePin(conversationId, message) {
+    if (actionsUnavailable()) return;
+    const pinned = !message.pinnedAt;
+    const { data, error } = await supabase.rpc('set_message_pinned', { p_message_id: message.id, p_pinned: pinned });
+    if (error) { setNotice(error.message || 'Impossible d’épingler ce message.'); return; }
+    patchLocalMessage(conversationId, message.id, { pinnedAt: data?.pinned_at || null });
+    setNotice(pinned ? 'Message épinglé.' : 'Message désépinglé.');
+  }
+
+  async function sendConversationAttachment({ file, type, duration = null, caption = '', replyToId = null }) {
     if (!activeConversation || messageSending) return;
     if (!supabase || !profile?.id) { setNotice('Connectez-vous pour envoyer des photos et des messages vocaux.'); return; }
     if (!schemaFeatures.messageExtras) { setNotice('L’envoi de photos et de vocaux sera disponible après la mise à jour du serveur.'); return; }
@@ -1133,10 +1213,10 @@ function App() {
       : conversation.shop_id === activeConversation);
     const selectedRemoteShop = databaseShops.find(shop => shop.id === activeConversation);
     if (!currentRemoteConversation && !selectedRemoteShop) { setNotice('Cette conversation est introuvable.'); return; }
-    await sendRemoteMessage(caption, currentRemoteConversation, selectedRemoteShop, pendingStoryContext, { file, type, duration });
+    await sendRemoteMessage(caption, currentRemoteConversation, selectedRemoteShop, pendingStoryContext, { file, type, duration }, replyToId);
   }
 
-  function sendConversationMessage(event) {
+  function sendConversationMessage(event, { replyToId = null } = {}) {
     event?.preventDefault?.();
     const text = messageDraft.trim();
     if (!text || !activeConversation || messageSending) return;
@@ -1148,14 +1228,14 @@ function App() {
       );
       const selectedRemoteShop = databaseShops.find(shop => shop.id === activeConversation);
       if (currentRemoteConversation || selectedRemoteShop) {
-        void sendRemoteMessage(text, currentRemoteConversation, selectedRemoteShop, pendingStoryContext);
+        void sendRemoteMessage(text, currentRemoteConversation, selectedRemoteShop, pendingStoryContext, null, replyToId);
         return;
       }
     }
     setNotice('Connectez-vous pour envoyer et conserver vos messages.');
   }
 
-  async function sendRemoteMessage(text, currentConversation, selectedShop, storyContext = null, attachment = null) {
+  async function sendRemoteMessage(text, currentConversation, selectedShop, storyContext = null, attachment = null, replyToId = null) {
     let conversation = currentConversation;
     setMessageSending(true);
     try {
@@ -1201,6 +1281,7 @@ function App() {
           sender_id: profile.id,
           body: text,
           ...(attachmentPath ? { attachment_path: attachmentPath, attachment_type: attachment.type, attachment_duration: attachment.duration ?? null } : {}),
+          ...(replyToId && schemaFeatures.messageActions ? { reply_to_id: replyToId } : {}),
           story_id: storyContext?.id || null,
           story_snapshot: storyContext ? {
             id: storyContext.id,
@@ -1973,6 +2054,12 @@ function App() {
     chatActivity,
     checkout,
     conversationContacts,
+    deleteMessageForEveryone,
+    deleteMessageForMe,
+    editMessage,
+    messageStates,
+    toggleMessagePin,
+    toggleMessageStar,
     conversationLabelMembers,
     conversationRecipientId,
     couponCode,

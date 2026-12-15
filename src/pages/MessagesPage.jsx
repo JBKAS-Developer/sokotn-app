@@ -3,12 +3,12 @@ import { supabase } from '../lib/supabase.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faArrowRight, faChevronRight, faCommentDots, faEllipsisVertical, faMagnifyingGlass, faPen, faPlus, faTag, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
 import ChatThread, { TypingDots } from '../features/messages/ChatThread.jsx';
-import { previewText } from '../features/messages/chatUtils.js';
+import { dayLabel, previewText } from '../features/messages/chatUtils.js';
 import { imageSource } from '../app/shared.jsx';
 import { useApp } from '../app/AppContext.js';
 
 export function MessagesPage() {
-  const { activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
+  const { deleteMessageForEveryone, deleteMessageForMe, editMessage, messageStates, toggleMessagePin, toggleMessageStar, activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
   const filterOwnerId = profile?.id || 'guest';
   const customMessageFilters = Array.isArray(customMessageFiltersByUser[filterOwnerId])
     ? customMessageFiltersByUser[filterOwnerId]
@@ -19,7 +19,7 @@ export function MessagesPage() {
       const sellerView = profile?.type === 'vendeur';
       const key = sellerView ? conversation.id : conversation.shop_id;
       const shop = conversation.shops || {};
-      const last = conversation.messages?.at(-1);
+      const last = (conversation.messages || []).filter(message => !messageStates[message.id]?.hidden).at(-1);
       const contact = conversationContacts[conversation.id];
       const customerName = contact?.name
         || databaseOrders.find(order => order.buyer_id === conversation.customer_id)?.recipient_name
@@ -288,7 +288,7 @@ export function MessagesPage() {
           {selectionMode && row.conversationId && <label className="conversation-select" aria-label={`Sélectionner ${row.name}`}><input type="checkbox" checked={selectedConversations.includes(row.conversationId)} onChange={() => toggleSelected(row.conversationId)} /></label>}
           <button className="conversation-open" type="button" onPointerDown={event => startLongPress(event, row)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress} onContextMenu={event => selectFromContextMenu(event, row)} onClick={event => handleConversationClick(event, row)}><span className="conversation-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}{onlineIds.has(row.recipientId) && <i className="online-dot" aria-label="En ligne" />}</span><span className="conversation-info"><strong>{row.name}</strong>{row.activity
             ? <small className="conversation-activity"><TypingDots label={row.activity === 'recording' ? 'Enregistrement…' : 'Écrit…'} /></small>
-            : <small>{previewText(row.last) || 'Conversation ouverte'}</small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? new Date(row.last.at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : ''}</time></button>
+            : <small>{previewText(row.last) || 'Conversation ouverte'}</small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? dayLabel(row.last.at) : ''}</time></button>
         </article>)}</div>
         {!messagesLoading && !filteredRows.length && <div className="conversation-empty"><FontAwesomeIcon icon={faCommentDots} /><p>{messageFilter === 'all' ? 'Aucune conversation pour le moment. Ouvrez une boutique pour lui écrire.' : 'Aucune discussion dans ce filtre.'}</p></div>}
       </aside>
@@ -301,9 +301,17 @@ export function MessagesPage() {
           recipientActivity={activeRow.activity}
           draft={messageDraft}
           onDraftChange={setMessageDraft}
-          onSubmitText={() => sendConversationMessage()}
+          onSubmitText={options => sendConversationMessage(null, options)}
           sending={messageSending}
           attachmentsEnabled={schemaFeatures.messageExtras}
+          actionsEnabled={Boolean(activeRow.conversationId)}
+          messageStates={messageStates}
+          onEditMessage={(message, body) => editMessage(activeRow.conversationId, message.id, body)}
+          onDeleteForMe={deleteMessageForMe}
+          onDeleteForEveryone={message => deleteMessageForEveryone(activeRow.conversationId, message)}
+          onToggleStar={toggleMessageStar}
+          onTogglePin={message => toggleMessagePin(activeRow.conversationId, message)}
+          onNotice={setNotice}
           onSendAttachment={sendConversationAttachment}
           onActivity={kind => sendActivity(activeRow.recipientId, activeRow.conversationId, kind)}
           getAttachmentUrl={fetchAttachmentUrl}

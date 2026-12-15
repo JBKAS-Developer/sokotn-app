@@ -20,8 +20,43 @@ export function mapMessage(row, userId, profileType) {
       type: row.attachment_type || 'image',
       duration: row.attachment_duration == null ? null : Number(row.attachment_duration)
     } : null,
-    storyContext: row.story_snapshot?.id ? row.story_snapshot : null
+    storyContext: row.story_snapshot?.id ? row.story_snapshot : null,
+    replyToId: row.reply_to_id || null,
+    editedAt: row.edited_at || null,
+    deletedAt: row.deleted_at || null,
+    pinnedAt: row.pinned_at || null
   };
+}
+
+// Délai pendant lequel on peut modifier ou supprimer pour tout le monde.
+export const MESSAGE_EDIT_WINDOW_MS = 5 * 60 * 1000;
+export function withinEditWindow(message, now = Date.now()) {
+  return now - new Date(message.at).getTime() < MESSAGE_EDIT_WINDOW_MS;
+}
+
+const WEEKDAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+function startOfDay(value) {
+  const date = new Date(value);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+export function dayKey(value) {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+// Aujourd'hui · Hier · nom du jour (avant-hier et la veille) · JJ/MM/AAAA.
+export function dayLabel(value, now = new Date()) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  if (days <= 3) return WEEKDAYS[date.getDay()];
+  return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+export function timeLabel(value) {
+  return value ? new Date(value).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
 }
 
 // sent : un coche (destinataire hors ligne) · delivered : deux coches · read : deux coches bleus.
@@ -34,6 +69,7 @@ export function messageStatus(message, recipientOnline) {
 
 export function previewText(message) {
   if (!message) return '';
+  if (message.deletedAt) return '🚫 Message supprimé';
   if (message.attachment?.type === 'image') return message.text ? `📷 ${message.text}` : '📷 Photo';
   if (message.attachment?.type === 'audio') return `🎤 Message vocal${message.attachment.duration ? ` (${formatDuration(message.attachment.duration)})` : ''}`;
   if (message.storyContext) return `Réponse à la story : ${message.storyContext.text || 'Story partagée'}`;
