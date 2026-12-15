@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { formatAmount } from '../../lib/currency.js';
 import {
   faArrowUpRightFromSquare, faBookmark, faCommentDots, faDownload, faEllipsisVertical,
   faEye, faFlag, faHeart, faPaperPlane, faShareNodes, faStore, faTrash, faVolumeHigh,
@@ -35,9 +36,7 @@ function formatPrice(story, currency, rate) {
     : currency === 'USD'
       ? amount / rate
       : amount * rate;
-  return currency === 'USD'
-    ? `$${converted.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : `${converted.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} FC`;
+  return formatAmount(converted, currency);
 }
 
 export default function StoryViewer({
@@ -63,6 +62,8 @@ export default function StoryViewer({
   const product = products.find(item => item.id === story.productId);
   const storyViewCount = Math.max(Number(story.views || 0), interactions.filter(item => item.interaction_type === 'view').length);
   const storyTime = formatStoryTime(story.createdAt);
+  // Le logo de la boutique qui a publié la story (jamais la photo de la story elle-même).
+  const shopLogo = (isOwn ? profile?.shopLogo : '') || story.profilePhoto || '';
   const storyCurrency = displayCurrency || story.priceCurrency || 'FC';
   const visiblePrice = formatPrice(story, storyCurrency, exchangeRate);
   const mediaStyle = {
@@ -237,7 +238,9 @@ export default function StoryViewer({
     <div className="story-viewer-card">
       <div className={`story-progress${paused ? ' paused' : ''}${story.mediaType === 'video' ? ' is-video' : ''}`}>{queue.map((item, index) => <span className={index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''} key={item.id}><i ref={index === activeIndex && story.mediaType === 'video' ? progressRef : undefined} /></span>)}</div>
       <header className="story-viewer-header">
-        <img src={imageSource(isOwn ? profile?.profilePhoto || profile?.shopLogo || story.profilePhoto || story.image : story.profilePhoto || story.image, 100)} alt="" />
+        {shopLogo
+          ? <img className="story-viewer-avatar" src={imageSource(shopLogo, 100)} alt={`Logo de ${story.shopName}`} />
+          : <span className="story-viewer-avatar story-viewer-avatar-fallback" aria-hidden="true">{(story.shopName || 'B').trim().charAt(0).toUpperCase()}</span>}
         <div className="story-viewer-identity"><strong>{isOwn ? 'Moi' : story.shopName}</strong><time dateTime={storyTime.date.toISOString()} title={storyTime.date.toLocaleString('fr-FR')}>{storyTime.label}</time></div>
         <button className="story-viewer-icon" type="button" aria-label="Options de la story" aria-expanded={actionMenuOpen} onClick={() => setActionMenuOpen(value => !value)}><FontAwesomeIcon icon={faEllipsisVertical} /></button>
         <button className="story-viewer-icon" type="button" aria-label="Fermer la story" onClick={onClose}><FontAwesomeIcon icon={faXmark} /></button>
@@ -273,7 +276,7 @@ export default function StoryViewer({
       </form>}
       {isOwn
         ? <section className="story-owner-panel">
-          {visiblePrice && <p className="story-viewer-product-line">{product ? `${product.name} · ` : ''}{visiblePrice}</p>}
+          {product && <p className="story-viewer-product-line">{product.name}</p>}
           <div className="story-insight-buttons">
             <button type="button" className={detailsType === 'view' ? 'active' : ''} onClick={() => setDetailsType(value => value === 'view' ? '' : 'view')}><FontAwesomeIcon icon={faEye} /><span>Vues</span><b>{storyViewCount}</b></button>
             <button type="button" className={detailsType === 'like' ? 'active' : ''} onClick={() => setDetailsType(value => value === 'like' ? '' : 'like')}><FontAwesomeIcon icon={faHeart} /><span>J’aime</span><b>{summary.like_count || 0}</b></button>
@@ -291,7 +294,7 @@ export default function StoryViewer({
             {product && <button className="story-product-link" type="button" onClick={() => onOpenProduct(product)}><FontAwesomeIcon icon={faArrowUpRightFromSquare} /> Produit</button>}
             <button className="story-product-link" type="button" onClick={() => onOpenStore(story.shopId)}><FontAwesomeIcon icon={faStore} /> Boutique</button>
           </div>
-          {visiblePrice && <p className="story-viewer-product-line">{product ? `${product.name} · ` : ''}{visiblePrice}</p>}
+          {product && <p className="story-viewer-product-line">{product.name}</p>}
           <form className="story-reply-form" onSubmit={submitReply}><input aria-label="Répondre à la story" onFocus={() => setReplyFocused(true)} onBlur={() => setReplyFocused(false)} value={reply} onChange={event => setReply(event.target.value)} placeholder="Répondre à la story…" maxLength={1000} /><button type="submit" aria-label="Envoyer une réponse"><FontAwesomeIcon icon={faPaperPlane} /></button></form>
         </section>}
     </div>

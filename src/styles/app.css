@@ -702,3 +702,15 @@ svg.list-row-icon { padding: 10px; box-sizing: border-box; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Champ avec préfixe et suffixe (ex. taux de change) */
+.input-affix { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-sm, 10px); background: var(--surface); }
+.input-affix > span { display: grid; place-items: center; padding: 0 12px; color: var(--muted); background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+.input-affix input { min-width: 0; flex: 1; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.input-affix:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.price-currency-field { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 8px; }
+
+/* Chargement d'une page à la demande */
+.page-loader { display: flex; min-height: 40vh; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-weight: 600; }
+.page-loader-spinner { width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: page-loader-spin .8s linear infinite; }
+@keyframes page-loader-spin { to { transform: rotate(360deg); } }

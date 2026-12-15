@@ -1,4 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_RATE } from './currency.js';
+
+// Les boutiques sont publiques : « * » reste compatible avant et après les migrations.
+export const PRODUCT_SELECT = '*, shops!products_shop_id_fkey(*)';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -22,6 +26,11 @@ export function mapProduct(row) {
     cat: row.category_id,
     price: Number(row.price_fc),
     originalPrice: row.original_price_fc == null ? null : Number(row.original_price_fc),
+    currency: row.price_currency === 'USD' ? 'USD' : 'FC',
+    priceAmount: Number(row.price_amount ?? row.price_fc),
+    originalPriceAmount: row.original_price_amount != null ? Number(row.original_price_amount) : (row.original_price_fc == null ? null : Number(row.original_price_fc)),
+    shopRate: Number(shop.exchange_rate) || DEFAULT_RATE,
+    shopLogo: shop.logo_url || '',
     promotionEndsAt: row.promotion_ends_at || null,
     createdAt: row.created_at || '',
     views: Number(row.view_count || 0),
@@ -73,7 +82,8 @@ export function mapShop(row) {
     acceptsCredit: Boolean(row.accepts_credit),
     latitude: row.latitude,
     longitude: row.longitude,
-    deliveryZones: Array.isArray(row.delivery_zones) ? row.delivery_zones : []
+    deliveryZones: Array.isArray(row.delivery_zones) ? row.delivery_zones : [],
+    exchangeRate: Number(row.exchange_rate) || DEFAULT_RATE
   };
 }
 
@@ -81,7 +91,7 @@ export async function fetchProducts() {
   if (!supabase) throw new Error('Supabase n’est pas configuré.');
   const { data, error } = await supabase
     .from('products')
-    .select('*, shops!products_shop_id_fkey(id, name, certified, phone, location, address, description, services, ai_enabled, ai_instructions, ai_privacy_policy, privacy_policy)')
+    .select(PRODUCT_SELECT)
     .eq('status', 'active')
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -92,7 +102,7 @@ export async function fetchShops() {
   if (!supabase) throw new Error('Supabase n’est pas configuré.');
   const { data, error } = await supabase
     .from('shops')
-    .select('id, owner_id, name, phone, location, address, category_id, description, services, certified, certification_status, ai_enabled, ai_instructions, ai_privacy_policy, logo_url, delivery_policy, privacy_policy, accepts_cash, accepts_mobile_money, accepts_credit, latitude, longitude, delivery_zones')
+    .select('*')
     .eq('is_active', true)
     .order('name', { ascending: true });
   if (error) throw error;
