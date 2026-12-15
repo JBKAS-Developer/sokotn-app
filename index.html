@@ -24,9 +24,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="/splash.css" />
     <title>SokoTN — Le marché local</title>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Chargement de SokoTN">
+      <div class="splash-center">
+        <div class="splash-brand">
+          <div class="splash-icon"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="#ed1721"/><path d="M17 25h30l-3 22H20l-3-22Z" fill="#fff"/><path class="splash-handle" d="M24 25a8 8 0 0 1 16 0" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="4"/><path d="M25 35h14" stroke="#ed1721" stroke-linecap="round" stroke-width="3"/><circle cx="27" cy="42" r="2" fill="#ed1721"/><circle cx="37" cy="42" r="2" fill="#ed1721"/></svg></div>
+          <div class="splash-word"><span>S</span><span>o</span><span>k</span><span>o</span><span class="tn">TN</span></div>
+        </div>
+        <div class="splash-tagline">Le marché local de Goma</div>
+        <div class="splash-bar"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

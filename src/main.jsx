@@ -1112,7 +1112,8 @@ function App() {
     const conversation = buildConversation(data, profile.id, profile.type);
     if (!contactsResult.error) {
       setConversationContacts(Object.fromEntries((contactsResult.data || []).map(row => [row.conversation_id, {
-        userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || ''
+        userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || '',
+        role: row.role || '', memberSince: row.member_since || null, orderCount: row.order_count == null ? null : Number(row.order_count)
       }])));
     }
     setDatabaseConversations(current => [conversation, ...current.filter(item => item.id !== conversation.id)]
@@ -1202,7 +1203,8 @@ function App() {
     }
     if (!contactsResult.error) {
       setConversationContacts(Object.fromEntries((contactsResult.data || []).map(row => [row.conversation_id, {
-        userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || ''
+        userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || '',
+        role: row.role || '', memberSince: row.member_since || null, orderCount: row.order_count == null ? null : Number(row.order_count)
       }])));
     }
     if (!messageExtras) return;
@@ -2014,31 +2016,47 @@ function App() {
     }
   }
 
-  async function submitAssistant(event) {
-    event.preventDefault();
-    const text = assistantQuery.trim().toLocaleLowerCase('fr');
-    if (supabase && assistantQuery.trim()) {
-      setAssistantReply('Je consulte le catalogue et les informations de SokoTN…');
+  // Assistant d'achat : renvoie une réponse et des produits suggérés.
+  async function askAssistant(prompt) {
+    const question = String(prompt || '').trim();
+    if (!question) return null;
+    if (supabase) {
       try {
-        const { data, error } = await supabase.functions.invoke('soko-assistant', {
-          body: { mode: 'buyer', prompt: assistantQuery.trim() }
-        });
+        const { data, error } = await supabase.functions.invoke('soko-assistant', { body: { mode: 'buyer', prompt: question } });
         if (error) throw error;
-        const suggestedProducts = products.filter(product => data.productIds?.includes(product.id));
-        setAssistantResults(suggestedProducts);
-        setAssistantReply(data.reply || 'Je n’ai pas trouvé de réponse dans les informations disponibles.');
-        setAssistantQuery('');
-        return;
+        return {
+          reply: data.reply || 'Je n’ai pas trouvé de réponse dans les informations disponibles.',
+          products: products.filter(product => data.productIds?.includes(product.id))
+        };
       } catch (error) {
         console.error('L’assistant IA n’est pas disponible.', error);
       }
     }
+    const text = question.toLocaleLowerCase('fr');
     const normalizedText = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const budget = Number(text.match(/\d[\d\s]*/)?.[0]?.replace(/\s/g, ''));
     const foundCategory = CATEGORIES.find(category => category.keywords.some(word => normalizedText.includes(word.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))));
-    const matches = products.filter(product => (!foundCategory || product.cat === foundCategory.id) && (!budget || product.price <= budget)).sort((a, b) => a.price - b.price).slice(0, 3);
-    setAssistantResults(matches);
-    setAssistantReply(matches.length ? `${supabase ? 'L’assistant IA est momentanément indisponible. ' : ''}Voici ${matches.length} suggestion${matches.length > 1 ? 's' : ''}${budget ? ` sous ${money(budget)}` : ''}, avec leur délai indiqué ci-dessous.` : 'Je n’ai pas trouvé de produit correspondant. Essayez une catégorie ou un budget différent.');
+    const sameDayWanted = /aujourd|rapide|express|vite/.test(normalizedText);
+    const matches = products
+      .filter(product => (!foundCategory || product.cat === foundCategory.id) && (!budget || product.price <= budget) && (!sameDayWanted || product.delivery?.sameDay))
+      .sort((a, b) => a.price - b.price).slice(0, 4);
+    return {
+      reply: matches.length
+        ? `Voici ${matches.length} suggestion${matches.length > 1 ? 's' : ''}${budget ? ` sous ${money(budget)}` : ''}${sameDayWanted ? ', livrable(s) aujourd’hui' : ''}.`
+        : 'Je n’ai pas trouvé de produit correspondant. Essayez une autre catégorie ou un autre budget.',
+      products: matches
+    };
+  }
+
+  async function submitAssistant(event) {
+    event?.preventDefault?.();
+    if (!assistantQuery.trim()) return;
+    setAssistantReply('Je consulte le catalogue…');
+    const result = await askAssistant(assistantQuery);
+    if (!result) return;
+    setAssistantResults(result.products);
+    setAssistantReply(result.reply);
+    setAssistantQuery('');
   }
 
   function useDeviceLocation() {
@@ -2168,6 +2186,7 @@ function App() {
     chatActivity,
     checkout,
     conversationContacts,
+    askAssistant,
     saveStorefront,
     setStorefrontEditing,
     storefrontEditing,
@@ -2412,7 +2431,7 @@ function App() {
       </div>
       <div className="page-container footer-bottom"><span>© {new Date().getFullYear()} SokoTN. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
     </footer>}
-    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className="mobile-nav-icon"><FontAwesomeIcon icon={item.icon} />{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
+    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className={`mobile-nav-icon${item.id === 'compte' && avatarImage && !profileAvatarFailed ? ' has-avatar' : ''}`}>{item.id === 'compte' && avatarImage && !profileAvatarFailed ? <img className="mobile-nav-avatar" src={avatarImage} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {<SelectedProductDialog />}
     {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier'].includes(route.page) && <BuyerAssistant />}
     {storyComposerOpen && profile?.type === 'vendeur' && <Suspense fallback={null}><StoryComposer
@@ -2500,5 +2519,15 @@ if (!rootElement) throw new Error('Élément racine React introuvable.');
 const root = createRoot(rootElement);
 
 root.render(<AppErrorBoundary><App /></AppErrorBoundary>);
+
+// Écran d'ouverture : visible au moins 1,6 s pour que l'animation se termine, puis fondu.
+const splash = document.getElementById('splash');
+if (splash) {
+  const remaining = Math.max(0, 1600 - performance.now());
+  window.setTimeout(() => {
+    splash.classList.add('is-leaving');
+    window.setTimeout(() => splash.remove(), 650);
+  }, remaining);
+}
 
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());

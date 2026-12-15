@@ -1,8 +1,9 @@
-// Généré à partir de main.jsx : CartPage.
+// Panier et commande.
+import { useEffect, useState } from 'react';
 import { DEFAULT_RATE, currencyForItems, formatAmount, productValue } from '../lib/currency.js';
 import { CONFIG } from '../../data.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faLocationDot, faMinus, faMoneyBillWave, faPlus, faShieldHalved, faShoppingCart, faStore, faTrash, faTriangleExclamation, faTruckFast, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faLocationDot, faPen, faMinus, faMoneyBillWave, faPlus, faShieldHalved, faShoppingCart, faStore, faTrash, faTriangleExclamation, faTruckFast, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { money, productImageSource, submitCheckout } from '../app/shared.jsx';
 import { supabase } from '../lib/supabase.js';
 import { AddressPicker } from '../components/marketplace/MarketplaceTools.jsx';
@@ -10,6 +11,24 @@ import { useApp } from '../app/AppContext.js';
 
 export function CartPage() {
   const { activeCoupons, appliedCoupon, cartCount, cartProducts, cashOnDelivery, changeQuantity, checkout, couponCode, databaseAddresses, databaseShops, deliveryLabel, displayCurrency, navigate, openProduct, orderSubmitting, profile, removeFromCart, resetAuthForm, setAccountView, setAppliedCoupon, setCart, setCashOnDelivery, setCheckout, setCouponCode, setDatabaseNotifications, setDatabaseOrders, setNotice, setOrderSubmitting, useDeviceLocation } = useApp();
+  const [editContact, setEditContact] = useState(false);
+  // On pré-remplit ce que l'on connaît déjà : adresse par défaut, nom et téléphone du compte.
+  useEffect(() => {
+    if (!profile) return;
+    const fallback = databaseAddresses.find(address => address.is_default) || null;
+    setCheckout(current => {
+      if (current.name && current.phone && current.quartier) return current;
+      return {
+        ...current,
+        selectedAddressId: current.selectedAddressId || fallback?.id || '',
+        name: current.name || fallback?.recipient_name || profile.name || '',
+        phone: current.phone || fallback?.phone || profile.phone || '',
+        quartier: current.quartier || fallback?.neighborhood || '',
+        address: current.address || fallback?.street_address || '',
+        landmark: current.landmark || fallback?.landmark || ''
+      };
+    });
+  }, [profile, databaseAddresses, setCheckout]);
   const total = cartProducts.reduce((sum, item) => sum + item.product.price * item.qty, 0);
   // Affichage dans la devise des vendeurs (ou celle choisie) ; la commande reste calculée en FC.
   const cartCurrency = currencyForItems(cartProducts.map(item => item.product), displayCurrency);
@@ -29,6 +48,11 @@ export function CartPage() {
     const zone = item.shop?.deliveryZones?.find(candidate => String(candidate.name || '').trim().toLocaleLowerCase('fr') === normalizedNeighborhood);
     return sum + (zone ? Number(zone.fee_fc) : item.hasStandardDelivery ? CONFIG.deliveryFees.standard : CONFIG.deliveryFees.sameDay);
   }, 0);
+  // Quartiers desservis par les boutiques du panier (avec frais) pour aider le choix.
+  const servedZones = [...new Map(deliveryByShop.flatMap(item => item.shop?.deliveryZones || [])
+    .filter(zone => zone?.name).map(zone => [String(zone.name).trim().toLocaleLowerCase('fr'), String(zone.name).trim()])).values()];
+  const contactMissing = !String(checkout.name || '').trim() || !String(checkout.phone || '').trim();
+  const showContactFields = editContact || contactMissing;
   const discount = appliedCoupon?.discount || 0;
   const grandTotal = Math.max(0, total + shippingFee - discount);
   const applyCoupon = () => {
@@ -90,16 +114,21 @@ export function CartPage() {
         </section>
 
         {profile ? <form id="checkout-form" className="card checkout-form" onSubmit={event => submitCheckout(event, { orderSubmitting, setNotice, supabase, profile, cartProducts, setDatabaseOrders, setDatabaseNotifications, setOrderSubmitting, checkout, cashOnDelivery, appliedCoupon, setAppliedCoupon, setCouponCode, setCheckout, setCart })}>
-          <h2><span className="step-number">1</span> Adresse de livraison</h2>
-          {<AddressPicker addresses={databaseAddresses} selectedId={checkout.selectedAddressId} onSelect={address => setCheckout(current => ({ ...current, selectedAddressId: address?.id || '', name: address?.recipient_name || '', phone: address?.phone || '', quartier: address?.neighborhood || '', address: address?.street_address || '', landmark: address?.landmark || '' }))} />}
+          <h2><span className="step-number">1</span> Livraison</h2>
+          {<AddressPicker addresses={databaseAddresses} selectedId={checkout.selectedAddressId} onSelect={address => setCheckout(current => ({ ...current, selectedAddressId: address?.id || '', name: address?.recipient_name || current.name, phone: address?.phone || current.phone, quartier: address?.neighborhood || '', address: address?.street_address || '', landmark: address?.landmark || '' }))} />}
           <div className="form-grid">
-            <label>Nom du destinataire<input required autoComplete="name" placeholder="Nom complet" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label>
-            <label>Téléphone<input required type="tel" autoComplete="tel" placeholder="+243 8…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
-            <label>Quartier<input required autoComplete="address-level3" placeholder="Ex. Katindo" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} /></label>
-            <label>Adresse<input required autoComplete="street-address" placeholder="Avenue, numéro" value={checkout.address || ''} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label>
-            <label className="form-span">Point de repère<input required placeholder="École, pharmacie, arrêt…" value={checkout.landmark || ''} onChange={event => setCheckout(current => ({ ...current, landmark: event.target.value }))} /></label>
+            <label>Quartier<input required list="checkout-quartiers" autoComplete="address-level3" placeholder="Ex. Katindo" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} />
+              {servedZones.length > 0 && <datalist id="checkout-quartiers">{servedZones.map(zone => <option key={zone} value={zone} />)}</datalist>}
+            </label>
+            <label>Adresse précise<input required autoComplete="street-address" placeholder="Avenue, numéro ou un repère connu" value={checkout.address || ''} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label>
           </div>
-          <button className="link-button" type="button" onClick={useDeviceLocation}><FontAwesomeIcon icon={faLocationDot} /> Utiliser ma position comme repère</button>
+          <button className="link-button" type="button" onClick={useDeviceLocation}><FontAwesomeIcon icon={faLocationDot} /> {String(checkout.landmark || '').startsWith('Position GPS') ? 'Position ajoutée ✓ — aide le livreur à vous trouver' : 'Ajouter ma position (facultatif)'}</button>
+          {showContactFields
+            ? <div className="form-grid checkout-contact-fields">
+              <label>Nom pour la livraison<input required autoComplete="name" placeholder="Nom complet" value={checkout.name || ''} onChange={event => setCheckout(current => ({ ...current, name: event.target.value }))} /></label>
+              <label>Téléphone<input required type="tel" autoComplete="tel" placeholder="+243 8…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
+            </div>
+            : <div className="checkout-contact"><FontAwesomeIcon icon={faUser} /><span><strong>{checkout.name}</strong><small>Le livreur vous appellera au {checkout.phone}</small></span><button className="link-button" type="button" onClick={() => setEditContact(true)}><FontAwesomeIcon icon={faPen} /> Modifier</button></div>}
           {hasUnavailableZone && <p className="inline-alert" role="alert"><FontAwesomeIcon icon={faTriangleExclamation} /> Ce quartier n’est pas desservi par toutes les boutiques de votre panier.</p>}
           <h2><span className="step-number">2</span> Paiement</h2>
           <div className="payment-options">

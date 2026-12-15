@@ -11,7 +11,7 @@ create index if not exists profiles_role_idx on public.profiles (role);
 -- 2. Liste des clients visibles (vendeur avec une boutique active uniquement).
 -- Seuls le nom, la photo et la date d'inscription sont exposés.
 create or replace function public.list_customers(p_search text default '', p_limit integer default 30, p_offset integer default 0)
-returns table (user_id uuid, full_name text, avatar_url text, member_since timestamptz, conversation_id uuid)
+returns table (user_id uuid, full_name text, avatar_url text, member_since timestamptz, conversation_id uuid, order_count bigint)
 language plpgsql
 stable
 security definer
@@ -29,7 +29,11 @@ begin
   end if;
 
   return query
-  select p.id, p.full_name, p.avatar_url, p.created_at, c.id
+  select p.id, p.full_name, p.avatar_url, p.created_at, c.id,
+    (select count(distinct o.id) from public.orders o
+       join public.order_items oi on oi.order_id = o.id
+       join public.products pr on pr.id = oi.product_id
+      where o.buyer_id = p.id and pr.shop_id = my_shop)
   from public.profiles p
   left join public.conversations c on c.customer_id = p.id and c.shop_id = my_shop
   where p.role = 'client'
@@ -106,3 +110,25 @@ revoke execute on function public.get_product_reviews(uuid) from public;
 grant execute on function public.list_customers(text, integer, integer) to authenticated;
 grant execute on function public.start_customer_conversation(uuid) to authenticated;
 grant execute on function public.get_product_reviews(uuid) to anon, authenticated;
+
+-- 5. Fiche de l'interlocuteur : nom, photo, rôle, ancienneté, commandes dans la boutique.
+drop function if exists public.get_conversation_contacts();
+create function public.get_conversation_contacts()
+returns table (conversation_id uuid, user_id uuid, full_name text, avatar_url text, role text, member_since timestamptz, order_count bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.id, p.id, p.full_name, p.avatar_url, p.role, p.created_at,
+    (select count(distinct o.id) from public.orders o
+       join public.order_items oi on oi.order_id = o.id
+       join public.products pr on pr.id = oi.product_id
+      where o.buyer_id = c.customer_id and pr.shop_id = c.shop_id)
+  from public.conversations c
+  join public.profiles p
+    on p.id = case when c.customer_id = (select auth.uid()) then c.seller_id else c.customer_id end
+  where c.customer_id = (select auth.uid()) or c.seller_id = (select auth.uid());
+$$;
+revoke execute on function public.get_conversation_contacts() from public, anon;
+grant execute on function public.get_conversation_contacts() to authenticated;

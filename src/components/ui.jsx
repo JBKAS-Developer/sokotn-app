@@ -1,4 +1,5 @@
 // Généré à partir de main.jsx : ProductCard, ProductGrid, SectionHeading, SearchBox, ShopCard, CategoryDrawer, SelectedProductDialog, BuyerAssistant.
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { CATEGORY_ICONS, MENU_CATEGORIES, imageSource, money, normalizeSearchText, productImageSource } from '../app/shared.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -255,17 +256,59 @@ export function SelectedProductDialog() {
   </div>;
 }
 
+const ASSISTANT_SUGGESTIONS = ['Un téléphone sous 300 000 FC', 'Livré aujourd’hui', 'Un cadeau pour maman', 'Ordinateur portable'];
+
 export function BuyerAssistant() {
-  const { assistantOpen, assistantQuery, assistantReply, assistantResults, deliveryLabel, openProduct, productPrice, setAssistantOpen, setAssistantQuery, submitAssistant } = useApp();
+  const { askAssistant, assistantOpen, deliveryLabel, openProduct, productPrice, setAssistantOpen } = useApp();
+  const [history, setHistory] = useState([]);
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const bodyRef = useRef(null);
+
+  useEffect(() => {
+    bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight, behavior: 'smooth' });
+  }, [history, thinking]);
+
+  async function ask(question) {
+    const text = String(question || '').trim();
+    if (!text || thinking) return;
+    setInput('');
+    setHistory(current => [...current, { id: crypto.randomUUID(), role: 'user', text }]);
+    setThinking(true);
+    const result = await askAssistant(text);
+    setThinking(false);
+    setHistory(current => [...current, { id: crypto.randomUUID(), role: 'assistant', text: result?.reply || 'Je n’ai pas compris. Pouvez-vous reformuler ?', products: result?.products || [] }]);
+  }
+
   return <div className={`buyer-assistant${assistantOpen ? ' is-open' : ''}`}>
     {assistantOpen && <section className="assistant-panel" aria-label="Assistant d’achat">
-      <header><span className="assistant-icon"><FontAwesomeIcon icon={faWandMagicSparkles} /></span><div><strong>Assistant SokoTN</strong><small>Trouvez le bon produit</small></div><button className="icon-button" type="button" aria-label="Fermer l’assistant" onClick={() => setAssistantOpen(false)}><FontAwesomeIcon icon={faXmark} /></button></header>
-      <div className="assistant-body">
-        <p className="assistant-bubble">{assistantReply}</p>
-        {assistantResults.length > 0 && <div className="assistant-results">{assistantResults.map(product => <button key={product.id} type="button" onClick={() => openProduct(product)}><strong>{product.name}</strong><span>{productPrice(product)} · {deliveryLabel(product)}</span></button>)}</div>}
+      <header>
+        <span className="assistant-avatar"><FontAwesomeIcon icon={faWandMagicSparkles} /></span>
+        <div><strong>Assistant SokoTN</strong><small><i /> Répond en quelques secondes</small></div>
+        {history.length > 0 && <button className="assistant-reset" type="button" onClick={() => setHistory([])}>Nouvelle recherche</button>}
+        <button className="icon-button" type="button" aria-label="Fermer l’assistant" onClick={() => setAssistantOpen(false)}><FontAwesomeIcon icon={faXmark} /></button>
+      </header>
+      <div className="assistant-body" ref={bodyRef} aria-live="polite">
+        <div className="assistant-welcome">
+          <p className="assistant-msg is-assistant">Bonjour 👋 Dites-moi ce que vous cherchez et votre budget : je compare les produits des boutiques de Goma et leurs délais de livraison.</p>
+          {!history.length && <div className="assistant-suggestions">{ASSISTANT_SUGGESTIONS.map(item => <button type="button" key={item} onClick={() => void ask(item)}>{item}</button>)}</div>}
+        </div>
+        {history.map(message => <div key={message.id} className={`assistant-turn is-${message.role}`}>
+          <p className={`assistant-msg is-${message.role}`}>{message.text}</p>
+          {message.products?.length > 0 && <div className="assistant-products">{message.products.map(product => <button key={product.id} type="button" onClick={() => openProduct(product)}>
+            {product.image ? <img src={productImageSource(product.image, 160)} alt="" loading="lazy" /> : <span className="assistant-product-placeholder"><FontAwesomeIcon icon={faStore} /></span>}
+            <span><strong>{product.name}</strong><b>{productPrice(product)}</b><small>{product.shopName} · {deliveryLabel(product)}</small></span>
+          </button>)}</div>}
+        </div>)}
+        {thinking && <p className="assistant-msg is-assistant assistant-thinking" aria-label="L’assistant réfléchit"><span className="typing-dots"><i /><i /><i /></span></p>}
       </div>
-      <form className="inline-field" onSubmit={submitAssistant}><input aria-label="Votre recherche" value={assistantQuery} onChange={event => setAssistantQuery(event.target.value)} placeholder="Ex. téléphone sous 400 000 FC" /><button className="icon-button is-primary" type="submit" aria-label="Envoyer"><FontAwesomeIcon icon={faPaperPlane} /></button></form>
+      <form className="assistant-input" onSubmit={event => { event.preventDefault(); void ask(input); }}>
+        <input aria-label="Votre question" value={input} onChange={event => setInput(event.target.value)} placeholder="Ex. chaussures pour homme, budget 40 000 FC" />
+        <button type="submit" aria-label="Envoyer" disabled={!input.trim() || thinking}><FontAwesomeIcon icon={faPaperPlane} /></button>
+      </form>
     </section>}
-    <button className="assistant-launcher" type="button" aria-expanded={assistantOpen} aria-label={assistantOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant d’achat'} onClick={() => setAssistantOpen(open => !open)}><FontAwesomeIcon icon={assistantOpen ? faXmark : faRobot} /><span>Assistant</span></button>
+    <button className="assistant-launcher" type="button" aria-expanded={assistantOpen} aria-label={assistantOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant d’achat'} onClick={() => setAssistantOpen(open => !open)}>
+      <span className="assistant-launcher-icon"><FontAwesomeIcon icon={assistantOpen ? faXmark : faWandMagicSparkles} /></span><span className="assistant-launcher-label">Besoin d’aide ?</span>
+    </button>
   </div>;
 }

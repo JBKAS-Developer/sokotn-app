@@ -2,16 +2,19 @@
 import { supabase } from '../lib/supabase.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faUserPlus, faArrowLeft, faArrowRight, faChevronRight, faCommentDots, faEllipsisVertical, faMagnifyingGlass, faPen, faPlus, faTag, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
-import ChatThread, { TypingDots } from '../features/messages/ChatThread.jsx';
+import ChatThread, { Ticks, TypingDots } from '../features/messages/ChatThread.jsx';
+import ContactPanel from '../features/messages/ContactPanel.jsx';
 import { useEffect, useState } from 'react';
 import CustomerDirectory from '../features/messages/CustomerDirectory.jsx';
-import { listTimeLabel, previewText } from '../features/messages/chatUtils.js';
+import { listTimeLabel, messageStatus, previewText } from '../features/messages/chatUtils.js';
 import { imageSource } from '../app/shared.jsx';
 import { useApp } from '../app/AppContext.js';
 
 export function MessagesPage() {
-  const { listCustomers, startCustomerConversation, deleteMessageForEveryone, deleteMessageForMe, editMessage, messageStates, toggleMessagePin, toggleMessageStar, activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
+  const { openProduct, products, listCustomers, startCustomerConversation, deleteMessageForEveryone, deleteMessageForMe, editMessage, messageStates, toggleMessagePin, toggleMessageStar, activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  useEffect(() => { setContactOpen(false); }, [route.id]);
   // Rafraîchit les heures de la liste (« Aujourd'hui » devient l'heure après 2 minutes).
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
@@ -266,6 +269,21 @@ export function MessagesPage() {
         </div>}
       </div>
     </div>
+    {contactOpen && activeRow && <ContactPanel
+      row={activeRow}
+      shop={profile?.type !== 'vendeur' ? databaseShops.find(shop => shop.id === activeRow.shopId) || { id: activeRow.shopId, name: activeRow.name, location: activeRow.location } : null}
+      contact={conversationContacts[activeRow.conversationId]}
+      online={onlineIds.has(activeRow.recipientId)}
+      products={products}
+      orders={profile?.type === 'vendeur' ? databaseOrders.filter(order => order.buyer_id === conversationContacts[activeRow.conversationId]?.userId || order.buyer_id === activeRow.conversation?.customer_id) : []}
+      messages={thread}
+      messageStates={messageStates}
+      getAttachmentUrl={fetchAttachmentUrl}
+      onClose={() => setContactOpen(false)}
+      onOpenStore={shopId => { setContactOpen(false); openStore(shopId); }}
+      onOpenProduct={product => { setContactOpen(false); openProduct(product); }}
+      onJump={id => window.setTimeout(() => document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)}
+    />}
     {directoryOpen && <CustomerDirectory onClose={() => setDirectoryOpen(false)} listCustomers={listCustomers} onStart={startCustomerConversation} onlineIds={onlineIds} />}
     {selectionDeleteConfirm && <div className="message-filter-modal-backdrop" onClick={() => setSelectionDeleteConfirm(false)}><section className="message-filter-modal message-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="message-delete-title" onClick={event => event.stopPropagation()}>
       <div className="message-filter-modal-heading"><div><p className="eyebrow">Confirmer l’action</p><h2 id="message-delete-title">Retirer les discussions ?</h2></div><button type="button" aria-label="Fermer" onClick={() => setSelectionDeleteConfirm(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
@@ -299,11 +317,11 @@ export function MessagesPage() {
           {selectionMode && row.conversationId && <label className="conversation-select" aria-label={`Sélectionner ${row.name}`}><input type="checkbox" checked={selectedConversations.includes(row.conversationId)} onChange={() => toggleSelected(row.conversationId)} /></label>}
           <button className="conversation-open" type="button" onPointerDown={event => startLongPress(event, row)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress} onContextMenu={event => selectFromContextMenu(event, row)} onClick={event => handleConversationClick(event, row)}><span className="conversation-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}{onlineIds.has(row.recipientId) && <i className="online-dot" aria-label="En ligne" />}</span><span className="conversation-info"><strong>{row.name}</strong>{row.activity
             ? <small className="conversation-activity"><TypingDots label={row.activity === 'recording' ? 'Enregistrement…' : 'Écrit…'} /></small>
-            : <small>{previewText(row.last) || 'Conversation ouverte'}</small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? listTimeLabel(row.last.at, clock) : ''}</time></button>
+            : <small className="conversation-last">{row.last && !row.last.deletedAt && isCurrentUserMessage(row.last) && <Ticks status={messageStatus(row.last, onlineIds.has(row.recipientId))} />}<span>{previewText(row.last) || 'Conversation ouverte'}</span></small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? listTimeLabel(row.last.at, clock) : ''}</time></button>
         </article>)}</div>
         {!messagesLoading && !filteredRows.length && <div className="conversation-empty"><FontAwesomeIcon icon={faCommentDots} /><p>{messageFilter === 'all' ? 'Aucune conversation pour le moment. Ouvrez une boutique pour lui écrire.' : 'Aucune discussion dans ce filtre.'}</p></div>}
       </aside>
-      <section className="conversation-thread">{!activeRow ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Les conversations de votre compte apparaîtront ici.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowLeft} /></button>{activeRow.shopId && profile?.type !== 'vendeur' ? <button type="button" className="thread-recipient-profile" aria-label={`Voir la boutique ${activeRow.name}`} onClick={() => openStore(activeRow.shopId)}><span className="conversation-avatar">{activeRow.avatarUrl ? <img src={activeRow.avatarUrl} alt="" /> : activeRow.name.slice(0, 1)}</span><span><strong>{activeRow.name}</strong><small>{threadStatus(activeRow) || `${activeRow.location} · Voir la boutique`}</small></span><FontAwesomeIcon className="thread-recipient-arrow" icon={faArrowRight} /></button> : <div className="thread-recipient-profile is-private"><span className="conversation-avatar">{activeRow.avatarUrl ? <img src={activeRow.avatarUrl} alt="" /> : activeRow.name.slice(0, 1)}</span><span><strong>{activeRow.name}</strong><small>{threadStatus(activeRow) || 'Client · Messagerie boutique'}</small></span></div>}</header><ChatThread
+      <section className="conversation-thread">{!activeRow ? <div className="thread-empty"><FontAwesomeIcon icon={faCommentDots} /><h2>Vos conversations</h2><p>Les conversations de votre compte apparaîtront ici.</p></div> : <><header className="thread-header"><button className="thread-back" type="button" onClick={() => navigate('#/messages')} aria-label="Retour aux conversations"><FontAwesomeIcon icon={faArrowLeft} /></button><button type="button" className="thread-recipient-profile" aria-label={`Voir le profil de ${activeRow.name}`} onClick={() => setContactOpen(true)}><span className="conversation-avatar">{activeRow.avatarUrl ? <img src={activeRow.avatarUrl} alt="" /> : activeRow.name.slice(0, 1)}{onlineIds.has(activeRow.recipientId) && <i className="online-dot" aria-label="En ligne" />}</span><span><strong>{activeRow.name}</strong><small>{threadStatus(activeRow) || (profile?.type === 'vendeur' ? 'Touchez pour voir le profil' : `${activeRow.location} · Infos de la boutique`)}</small></span><FontAwesomeIcon className="thread-recipient-arrow" icon={faChevronRight} /></button></header><ChatThread
           key={activeRow.conversationId || activeRow.key}
           messages={thread}
           isMine={isCurrentUserMessage}

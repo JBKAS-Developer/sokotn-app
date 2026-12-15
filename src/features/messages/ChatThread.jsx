@@ -13,7 +13,7 @@ const LONG_PRESS_MS = 2000;
 const SWIPE_TRIGGER = 56;
 const SWIPE_MAX = 84;
 
-function Ticks({ status }) {
+export function Ticks({ status }) {
   if (status === 'pending') return <span className="chat-ticks pending" aria-label="Envoi en cours"><svg viewBox="0 0 16 16" width="14" height="14"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M8 4.5V8l2.2 1.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></span>;
   const double = status === 'delivered' || status === 'read';
   const label = status === 'read' ? 'Lu' : status === 'delivered' ? 'Distribué' : 'Envoyé';
