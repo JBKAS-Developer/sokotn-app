@@ -83,7 +83,8 @@ export function mapShop(row) {
     latitude: row.latitude,
     longitude: row.longitude,
     deliveryZones: Array.isArray(row.delivery_zones) ? row.delivery_zones : [],
-    exchangeRate: Number(row.exchange_rate) || DEFAULT_RATE
+    exchangeRate: Number(row.exchange_rate) || DEFAULT_RATE,
+    storefront: row.storefront && typeof row.storefront === 'object' ? row.storefront : {}
   };
 }
 

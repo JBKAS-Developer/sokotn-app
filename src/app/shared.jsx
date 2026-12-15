@@ -455,6 +455,8 @@ export async function fetchUserProfile(user) {
     shopLongitude: shop?.longitude ?? null,
     // null : la colonne n'existe pas encore (migration non appliquée).
     shopExchangeRate: shop && shop.exchange_rate != null ? Number(shop.exchange_rate) : null,
+    shopStorefront: shop?.storefront && typeof shop.storefront === 'object' ? shop.storefront : {},
+    hasStorefrontColumn: Boolean(shop && 'storefront' in shop),
     shopBusinessId: shop?.business_id || '',
     sellerStatus: shop?.certification_status || 'none',
     shopAI: {

@@ -13,7 +13,7 @@ import { useApp } from '../app/AppContext.js';
 import { SavedPage } from './SavedPage.jsx';
 
 export function AccountPage() {
-  const { setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
+  const { setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
   const isSeller = profile?.type === 'vendeur';
   const sellerProducts = isSeller ? databaseProducts.filter(item => item.shopId === profile.shopId) : [];
   const ownStoryGroup = isSeller
@@ -121,7 +121,6 @@ export function AccountPage() {
     }
     try {
       const profilePhoto = await readStoryPhoto(editingShop ? null : form.get('profilePhoto'));
-      const shopLogo = await readStoryPhoto(editingShop ? form.get('shopLogo') : null);
       const nextProfile = {
         ...profile,
         ...(!editingShop ? {
@@ -138,7 +137,7 @@ export function AccountPage() {
           shopCategory: String(form.get('shopCategory') || '').trim(),
           shopDescription: String(form.get('shopDescription') || '').trim(),
           shopServices: String(form.get('shopServices') || '').trim(),
-          shopLogo: shopLogo || profile.shopLogo || '',
+          shopLogo: profile.profilePhoto || profile.shopLogo || '',
           shopDeliveryPolicy: String(form.get('shopDeliveryPolicy') || '').trim(),
           shopDeliveryZones: parseDeliveryZones(form.get('shopDeliveryZones')),
           shopPrivacyPolicy: String(form.get('shopPrivacyPolicy') || '').trim(),
@@ -212,7 +211,7 @@ export function AccountPage() {
         </section>
         {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="inline-alert is-info" role="status"><FontAwesomeIcon icon={faPhone} /><p>Ajoutez votre numéro de téléphone pour faciliter vos livraisons.</p><button className="link-button" type="button" onClick={() => openProfileEditor('home')}>Ajouter</button></div>}
         {isSeller && <section className="card seller-teaser">
-          <span className="seller-teaser-logo">{profile.shopLogo ? <img src={profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
+          <span className="seller-teaser-logo">{profile.profilePhoto || profile.shopLogo ? <img src={profile.profilePhoto || profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
           <div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2><p>{sellerProducts.length} produit{sellerProducts.length > 1 ? 's' : ''} · {pendingSellerOrders.length} commande{pendingSellerOrders.length > 1 ? 's' : ''} à traiter · {certificationLabel}</p></div>
           <div className="button-row"><button className="button button-primary" type="button" onClick={() => openSellerView('overview')}>Gérer ma boutique<FontAwesomeIcon icon={faArrowRight} /></button><button className="button button-outline" type="button" onClick={() => openStore(profile.shopId)}>Voir ma vitrine</button></div>
         </section>}
@@ -267,7 +266,7 @@ export function AccountPage() {
       {(accountView === 'profile' || accountView === 'shop') && <form className="card profile-form" onSubmit={submitProfileForm}>
         {accountView === 'profile' && <div className="profile-photo-row">
           <label className="avatar-picker" aria-label="Changer la photo de profil">
-            <span className="avatar avatar-lg">{profilePhotoPreview || (profile.profilePhoto && !profileAvatarFailed) ? <img src={profilePhotoPreview || profile.profilePhoto} alt="" /> : initials || <FontAwesomeIcon icon={faUser} />}</span>
+            <span className="avatar avatar-lg">{profilePhotoPreview || ((profile.profilePhoto || profile.shopLogo) && !profileAvatarFailed) ? <img src={profilePhotoPreview || profile.profilePhoto || profile.shopLogo} alt="" /> : initials || <FontAwesomeIcon icon={faUser} />}</span>
             <span className="avatar-picker-icon"><FontAwesomeIcon icon={faCamera} /></span>
             <input name="profilePhoto" type="file" accept="image/*" onChange={event => {
               const file = event.currentTarget.files?.[0];
@@ -275,7 +274,7 @@ export function AccountPage() {
               readStoryPhoto(file).then(setProfilePhotoPreview).catch(error => setNotice(error.message));
             }} />
           </label>
-          <div><strong>Photo de profil</strong><small className="muted-text">JPEG ou PNG, 8 Mo maximum.</small></div>
+          <div><strong>Photo de profil</strong><small className="muted-text">{isSeller ? 'Elle représente aussi votre boutique : vitrine, stories, produits et messagerie. ' : ''}JPEG ou PNG, 8 Mo maximum.</small></div>
         </div>}
         <div className="form-grid">
           {accountView === 'profile' && <>
@@ -292,7 +291,8 @@ export function AccountPage() {
             <label>Catégorie<select name="shopCategory" defaultValue={profile.shopCategory || ''}><option value="">Choisir une catégorie</option>{MENU_CATEGORIES.map(category => <option key={category.id} value={category.shopCategoryId}>{category.label}</option>)}</select></label>
             <label className="form-span">Présentation de la boutique<textarea name="shopDescription" rows="3" defaultValue={profile.shopDescription || ''} placeholder="Ce que vous vendez, depuis quand, ce qui vous distingue…" /></label>
             <label className="form-span">Services proposés<textarea name="shopServices" rows="2" defaultValue={profile.shopServices || ''} placeholder="Séparés par des virgules : livraison, réparation, conseil…" /></label>
-            <label className="form-span file-field">Logo de la boutique<span className="file-field-row">{profile.shopLogo && <img className="logo-preview" src={profile.shopLogo} alt="Logo actuel" />}<input name="shopLogo" type="file" accept="image/*" /></span></label>
+            <div className="form-span shop-photo-note"><span className="avatar">{profile.profilePhoto || profile.shopLogo ? <img src={profile.profilePhoto || profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span><span><strong>Photo de la boutique</strong><small>Votre boutique utilise votre photo de profil.</small></span><button className="button button-outline button-sm" type="button" onClick={() => openProfileEditor('seller')}><FontAwesomeIcon icon={faCamera} /> Changer</button></div>
+            <div className="form-span shop-photo-note"><span className="avatar"><FontAwesomeIcon icon={faStore} /></span><span><strong>Vitrine</strong><small>Bannière, accroche, couleur et produits vedettes.</small></span><button className="button button-outline button-sm" type="button" onClick={() => { setStorefrontEditing(true); openStore(profile.shopId); }}>Personnaliser</button></div>
             <fieldset className="form-span fieldset">
               <legend>Livraison</legend>
               <label>Politique de livraison<textarea name="shopDeliveryPolicy" rows="3" defaultValue={profile.shopDeliveryPolicy || ''} placeholder="Délais, frais, conditions…" /></label>
@@ -334,7 +334,7 @@ export function AccountPage() {
       {isSeller && accountView === 'seller' && <div className="seller-layout">
         <aside className="seller-sidebar">
           <div className="seller-sidebar-head">
-            <span className="seller-teaser-logo">{profile.shopLogo ? <img src={profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
+            <span className="seller-teaser-logo">{profile.profilePhoto || profile.shopLogo ? <img src={profile.profilePhoto || profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
             <div><strong>{profile.shopName || 'Ma boutique'}</strong><small>{certificationLabel}</small></div>
           </div>
           <nav className="seller-nav" aria-label="Gestion de la boutique">
@@ -342,7 +342,8 @@ export function AccountPage() {
               <FontAwesomeIcon icon={item.icon} /><span>{item.label}</span>{item.count ? <b className="count-pill">{item.count}</b> : null}
             </button>)}
           </nav>
-          <button className="button button-outline button-block seller-sidebar-store" type="button" onClick={() => openStore(profile.shopId)}><FontAwesomeIcon icon={faStore} /> Voir ma vitrine</button>
+          <button className="button button-primary button-block seller-sidebar-store" type="button" onClick={() => { setStorefrontEditing(true); openStore(profile.shopId); }}><FontAwesomeIcon icon={faPen} /> Personnaliser ma vitrine</button>
+          <button className="button button-outline button-block" type="button" onClick={() => openStore(profile.shopId)}><FontAwesomeIcon icon={faStore} /> Voir ma vitrine</button>
         </aside>
 
         <section className="seller-content">
@@ -362,7 +363,8 @@ export function AccountPage() {
                   <button className="list-row" type="button" onClick={() => openSellerView('inventory')}><FontAwesomeIcon className="list-row-icon" icon={faBoxOpen} /><span><strong>{lowStockProducts.length ? `${lowStockProducts.length} produit(s) en stock faible` : 'Stock suffisant'}</strong><small>Moins de 5 unités disponibles</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
                   {pendingReturns.length > 0 && <button className="list-row" type="button" onClick={() => openSellerView('returns')}><FontAwesomeIcon className="list-row-icon" icon={faRotateLeft} /><span><strong>{pendingReturns.length} demande(s) de retour</strong><small>Répondre aux clients</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
                   {certification !== 'certified' && <button className="list-row" type="button" onClick={() => openSellerView('kyc')}><FontAwesomeIcon className="list-row-icon" icon={faIdCard} /><span><strong>{certification === 'review' ? 'Certification en cours d’examen' : 'Faire certifier ma boutique'}</strong><small>Le badge « Certifiée » rassure les clients</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
-                  {!profile.shopLogo && <button className="list-row" type="button" onClick={() => openSellerView('shop')}><FontAwesomeIcon className="list-row-icon" icon={faStore} /><span><strong>Ajouter le logo de la boutique</strong><small>Une vitrine complète inspire confiance</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
+                  {!(profile.profilePhoto || profile.shopLogo) && <button className="list-row" type="button" onClick={() => openProfileEditor('seller')}><FontAwesomeIcon className="list-row-icon" icon={faCamera} /><span><strong>Ajouter une photo de profil</strong><small>Elle s’affiche sur votre vitrine, vos produits et vos stories</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
+                  <button className="list-row" type="button" onClick={() => { setStorefrontEditing(true); openStore(profile.shopId); }}><FontAwesomeIcon className="list-row-icon" icon={faStore} /><span><strong>Personnaliser ma vitrine</strong><small>Bannière, accroche, couleur et produits vedettes, en quelques clics</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
                 </div>
               </section>
               <section className="card">

@@ -169,6 +169,7 @@ function App() {
   const [schemaFeatures, setSchemaFeatures] = useState({ productCurrency: false, messageExtras: false, contacts: false, messageActions: false });
   const [conversationContacts, setConversationContacts] = useState({});
   const [messageStates, setMessageStates] = useState({});
+  const [storefrontEditing, setStorefrontEditing] = useState(false);
   const { onlineIds, activity: chatActivity, sendActivity } = useChatRealtime(supabase, profile?.id);
   const schemaFeaturesRef = useRef(schemaFeatures);
   schemaFeaturesRef.current = schemaFeatures;
@@ -698,6 +699,10 @@ function App() {
     }, storyViewer.mediaType === 'video' ? 45_000 : 5_000);
     return () => window.clearTimeout(timer);
   }, [storyViewer, storyPaused, activeStoryIndex, storyQueue.length]);
+  // L'éditeur de vitrine se ferme quand on quitte sa propre boutique.
+  useEffect(() => {
+    if (route.page !== 'boutique' || (profile && route.id !== profile.shopId)) setStorefrontEditing(false);
+  }, [route.page, route.id, profile]);
   // On ne descend en bas du fil que lorsqu'un message arrive (pas pour une modification).
   const messageCountKey = databaseConversations.reduce((total, conversation) => total + (conversation.messages?.length || 0), 0);
   useEffect(() => {
@@ -754,7 +759,8 @@ function App() {
       if (!savedProfile) throw new Error('Le profil n’a pas été retrouvé.');
       }
 
-      let shopLogoUrl = nextProfile.shopLogo || '';
+      // Vendeur : la photo de profil sert aussi de logo de boutique.
+      let shopLogoUrl = nextProfile.type === 'vendeur' ? avatarUrl || nextProfile.shopLogo || '' : nextProfile.shopLogo || '';
       let rateChanged = false;
       if (nextProfile.type === 'vendeur' && scope !== 'profile') {
         if (shopLogoUrl.startsWith('data:')) {
@@ -802,7 +808,13 @@ function App() {
       }
       const storedProfile = { ...nextProfile, profilePhoto: avatarUrl, shopLogo: shopLogoUrl };
       setProfile(current => current?.id === nextProfile.id ? storedProfile : current);
-      if (nextProfile.type === 'vendeur') {
+      if (nextProfile.type === 'vendeur' && scope === 'profile') {
+        // Le serveur recopie la photo sur la boutique ; on fait de même à l'écran.
+        setDatabaseShops(current => current.map(shop => shop.id === nextProfile.shopId ? { ...shop, logoUrl: shopLogoUrl } : shop));
+        setDatabaseProducts(current => current.map(product => product.shopId === nextProfile.shopId ? { ...product, shopLogo: shopLogoUrl } : product));
+        setStories(current => current.map(story => story.shopId === nextProfile.shopId ? { ...story, profilePhoto: shopLogoUrl } : story));
+      }
+      if (nextProfile.type === 'vendeur' && scope !== 'profile') {
         setDatabaseShops(current => current.map(shop => shop.id === nextProfile.shopId ? {
           ...shop,
           name: storedProfile.shopName,
@@ -1107,6 +1119,40 @@ function App() {
       .sort((a, b) => new Date(b.lastActivityAt || b.created_at) - new Date(a.lastActivityAt || a.created_at)));
     setHiddenConversationIds(current => current.filter(id => id !== conversation.id));
     return conversation;
+  }
+
+  // Vitrine : bannière, textes, couleur et produits vedettes.
+  async function saveStorefront(draft) {
+    if (!supabase || profile?.type !== 'vendeur' || !profile.shopId) return false;
+    try {
+      let coverUrl = draft.coverUrl || '';
+      if (draft.coverFile) {
+        const path = `${profile.id}/shops/cover-${crypto.randomUUID()}.jpg`;
+        const { error: uploadError } = await supabase.storage.from('product-images').upload(path, draft.coverFile, { contentType: 'image/jpeg' });
+        if (uploadError) throw uploadError;
+        coverUrl = supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+      } else if (coverUrl.startsWith('blob:')) {
+        coverUrl = '';
+      }
+      const { coverFile: _file, ...settings } = draft;
+      const storefront = { ...settings, coverUrl, headline: settings.headline.trim(), tagline: settings.tagline.trim(), ctaLabel: settings.ctaLabel.trim(), announcement: settings.announcement.trim() };
+      const { error } = await supabase.from('shops').update({ storefront }).eq('owner_id', profile.id).select('id').single();
+      if (error) {
+        if (error.code === 'PGRST204' || error.code === '42703' || error.code === '42501') {
+          setNotice('La personnalisation de la vitrine sera disponible après la mise à jour du serveur.');
+          return false;
+        }
+        throw error;
+      }
+      setProfile(current => current ? { ...current, shopStorefront: storefront } : current);
+      setDatabaseShops(current => current.map(shop => shop.id === profile.shopId ? { ...shop, storefront } : shop));
+      setNotice('Vitrine publiée. Vos clients voient maintenant la nouvelle version.');
+      return true;
+    } catch (error) {
+      console.error('Impossible de publier la vitrine.', error);
+      setNotice(error?.message?.includes('Payload too large') ? 'La photo de bannière est trop lourde.' : 'La vitrine n’a pas pu être publiée. Réessayez.');
+      return false;
+    }
   }
 
   // Le vendeur écrit à un client de l'annuaire.
@@ -2122,6 +2168,9 @@ function App() {
     chatActivity,
     checkout,
     conversationContacts,
+    saveStorefront,
+    setStorefrontEditing,
+    storefrontEditing,
     listCustomers,
     setDiscoverable,
     startCustomerConversation,
