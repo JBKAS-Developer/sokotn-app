@@ -1,14 +1,23 @@
 // Généré à partir de main.jsx : MessagesPage.
 import { supabase } from '../lib/supabase.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faArrowRight, faChevronRight, faCommentDots, faEllipsisVertical, faMagnifyingGlass, faPen, faPlus, faTag, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faUserPlus, faArrowLeft, faArrowRight, faChevronRight, faCommentDots, faEllipsisVertical, faMagnifyingGlass, faPen, faPlus, faTag, faTrash, faXmark } from '@fortawesome/free-solid-svg-icons';
 import ChatThread, { TypingDots } from '../features/messages/ChatThread.jsx';
-import { dayLabel, previewText } from '../features/messages/chatUtils.js';
+import { useEffect, useState } from 'react';
+import CustomerDirectory from '../features/messages/CustomerDirectory.jsx';
+import { listTimeLabel, previewText } from '../features/messages/chatUtils.js';
 import { imageSource } from '../app/shared.jsx';
 import { useApp } from '../app/AppContext.js';
 
 export function MessagesPage() {
-  const { deleteMessageForEveryone, deleteMessageForMe, editMessage, messageStates, toggleMessagePin, toggleMessageStar, activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
+  const { listCustomers, startCustomerConversation, deleteMessageForEveryone, deleteMessageForMe, editMessage, messageStates, toggleMessagePin, toggleMessageStar, activeConversation, bulkMenuOpen, bulkSubmenu, chatActivity, conversationContacts, conversationLabelMembers, conversationRecipientId, customMessageFiltersByUser, databaseConversations, databaseOrders, databaseShops, fetchAttachmentUrl, filterComposerOpen, filterDiscussionDraft, filterEditingId, filterManagerOpen, filterNameDraft, hiddenConversationIds, hideSelectedConversations, longPressTimer, longPressTriggered, messageBulkAnchorRef, messageDraft, messageFilter, messageLabels, messageSearch, messageSending, messagesLoading, navigate, onlineIds, openConversation, openStore, profile, route, schemaFeatures, selectedConversations, selectionDeleteConfirm, selectionMode, sendActivity, sendConversationAttachment, sendConversationMessage, setBulkMenuOpen, setBulkSubmenu, setCustomMessageFiltersByUser, setDatabaseConversations, setFilterComposerOpen, setFilterDiscussionDraft, setFilterEditingId, setFilterManagerOpen, setFilterNameDraft, setMessageDraft, setMessageFilter, setMessageSearch, setNotice, setSelectedConversations, setSelectionDeleteConfirm, setSelectionMode, showStoryContext, threadScrollRef } = useApp();
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  // Rafraîchit les heures de la liste (« Aujourd'hui » devient l'heure après 2 minutes).
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const filterOwnerId = profile?.id || 'guest';
   const customMessageFilters = Array.isArray(customMessageFiltersByUser[filterOwnerId])
     ? customMessageFiltersByUser[filterOwnerId]
@@ -30,7 +39,7 @@ export function MessagesPage() {
         shopId: conversation.shop_id,
         recipientId: conversationRecipientId(conversation),
         activity: chatActivity[conversation.id] || '',
-        avatarUrl: sellerView ? contact?.avatarUrl || '' : shop.logo_url || '',
+        avatarUrl: sellerView ? contact?.avatarUrl || '' : shop.logo_url || contact?.avatarUrl || '',
         name: sellerView ? customerName : shop.name || 'Boutique',
         location: shop.location || 'Goma',
         last,
@@ -237,6 +246,7 @@ export function MessagesPage() {
   return <div className={`page-container content-page messages-page${activeRow ? ' has-active' : ''}${selectionMode ? ' selection-mode' : ''}`}>
     <p className="eyebrow">Vos échanges</p><div className="messages-page-heading">
       <div className="messages-heading-copy"><h1>Messagerie</h1>{selectionMode ? <div className="messages-selection-summary"><span><strong>{selectedConversations.length}</strong> discussion(s) sélectionnée(s)</span><button type="button" onClick={clearSelection}>Quitter la sélection</button></div> : <p className="page-intro">Vos discussions, des plus récentes aux plus anciennes.</p>}</div>
+      {profile?.type === 'vendeur' && !selectionMode && <button className="button button-outline button-sm messages-new-chat" type="button" onClick={() => setDirectoryOpen(true)}><FontAwesomeIcon icon={faUserPlus} /> Nouvelle discussion</button>}
       <div className="message-actions-anchor" ref={messageBulkAnchorRef}>
         <button className="message-bulk-trigger" type="button" aria-label="Ouvrir les actions de la messagerie" aria-haspopup="menu" aria-expanded={bulkMenuOpen} title="Actions de la messagerie" onClick={() => { setBulkSubmenu(''); setBulkMenuOpen(open => !open); }}><FontAwesomeIcon icon={faEllipsisVertical} /></button>
         {bulkMenuOpen && <div className={`message-bulk-menu${selectionMode ? ' is-selection-menu' : ''}`} role="menu" aria-label={selectionMode ? 'Actions sur les discussions sélectionnées' : 'Actions de la messagerie'}>
@@ -256,6 +266,7 @@ export function MessagesPage() {
         </div>}
       </div>
     </div>
+    {directoryOpen && <CustomerDirectory onClose={() => setDirectoryOpen(false)} listCustomers={listCustomers} onStart={startCustomerConversation} onlineIds={onlineIds} />}
     {selectionDeleteConfirm && <div className="message-filter-modal-backdrop" onClick={() => setSelectionDeleteConfirm(false)}><section className="message-filter-modal message-delete-confirm" role="alertdialog" aria-modal="true" aria-labelledby="message-delete-title" onClick={event => event.stopPropagation()}>
       <div className="message-filter-modal-heading"><div><p className="eyebrow">Confirmer l’action</p><h2 id="message-delete-title">Retirer les discussions ?</h2></div><button type="button" aria-label="Fermer" onClick={() => setSelectionDeleteConfirm(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
       <p>{selectedConversations.length} discussion(s) seront masquées de votre liste. Les messages ne seront pas supprimés.</p>
@@ -288,7 +299,7 @@ export function MessagesPage() {
           {selectionMode && row.conversationId && <label className="conversation-select" aria-label={`Sélectionner ${row.name}`}><input type="checkbox" checked={selectedConversations.includes(row.conversationId)} onChange={() => toggleSelected(row.conversationId)} /></label>}
           <button className="conversation-open" type="button" onPointerDown={event => startLongPress(event, row)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress} onContextMenu={event => selectFromContextMenu(event, row)} onClick={event => handleConversationClick(event, row)}><span className="conversation-avatar">{row.avatarUrl ? <img src={row.avatarUrl} alt="" /> : row.name.slice(0, 1)}{onlineIds.has(row.recipientId) && <i className="online-dot" aria-label="En ligne" />}</span><span className="conversation-info"><strong>{row.name}</strong>{row.activity
             ? <small className="conversation-activity"><TypingDots label={row.activity === 'recording' ? 'Enregistrement…' : 'Écrit…'} /></small>
-            : <small>{previewText(row.last) || 'Conversation ouverte'}</small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? dayLabel(row.last.at) : ''}</time></button>
+            : <small>{previewText(row.last) || 'Conversation ouverte'}</small>}{row.labelIds.map(id => messageLabels.find(label => label.id === id)).filter(Boolean).map(label => <em key={label.id}><FontAwesomeIcon icon={faTag} /> {label.name}</em>)}</span>{row.unread > 0 && <b className="unread-count">{row.unread}</b>}<time>{row.last?.at ? listTimeLabel(row.last.at, clock) : ''}</time></button>
         </article>)}</div>
         {!messagesLoading && !filteredRows.length && <div className="conversation-empty"><FontAwesomeIcon icon={faCommentDots} /><p>{messageFilter === 'all' ? 'Aucune conversation pour le moment. Ouvrez une boutique pour lui écrire.' : 'Aucune discussion dans ce filtre.'}</p></div>}
       </aside>

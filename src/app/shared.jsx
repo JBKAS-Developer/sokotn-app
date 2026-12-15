@@ -435,6 +435,7 @@ export async function fetchUserProfile(user) {
       : user.app_metadata?.provider || '',
     homeAddress: profile.home_address,
     profilePhoto: profile.avatar_url || '',
+    discoverable: profile.discoverable !== false,
     shopName: shop?.name || '',
     shopId: shop?.id || '',
     shopPhone: shop?.phone || '',
@@ -483,7 +484,8 @@ export function getRoute() {
     return { page: 'compte', id: '' };
   }
   const [page = '', id = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  return { page: page || 'accueil', id: decodeURIComponent(id) };
+  const aliases = { favoris: 'enregistres', favorites: 'enregistres', saved: 'enregistres', cart: 'panier', account: 'compte' };
+  return { page: aliases[page] || page || 'accueil', id: decodeURIComponent(id) };
 }
 
 export function getAuthCallbackNotice() {

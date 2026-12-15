@@ -163,3 +163,14 @@ export async function uploadAttachment(supabase, { conversationId, userId, file,
   if (error) throw error;
   return path;
 }
+
+// Liste des discussions : « Aujourd'hui » pendant 2 minutes, puis l'heure du
+// dernier message ; Hier ; nom du jour ; JJ/MM/AAAA.
+export function listTimeLabel(value, now = new Date()) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const label = dayLabel(date, now);
+  if (label !== 'Aujourd’hui') return label;
+  return now.getTime() - date.getTime() < 2 * 60 * 1000 ? label : timeLabel(date);
+}

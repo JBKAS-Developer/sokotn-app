@@ -397,16 +397,7 @@ function App() {
             .order('created_at', { ascending: false });
           if (conversationsResult.error) throw conversationsResult.error;
           if (!active || currentEpoch !== sessionEpoch) return;
-          const conversations = conversationsResult.data.map(conversation => {
-            const orderedMessages = (conversation.messages || [])
-              .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-            return {
-              ...conversation,
-              unreadCount: orderedMessages.filter(message => message.sender_id !== session.user.id && !message.read_at).length,
-              lastActivityAt: orderedMessages.at(-1)?.created_at || conversation.created_at,
-              messages: orderedMessages.map(message => mapMessage(message, session.user.id, nextProfile.type))
-            };
-          }).sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
+          const conversations = conversationsResult.data.map(conversation => buildConversation(conversation, session.user.id, nextProfile.type)).sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
           setDatabaseConversations(conversations);
           setMessagesLoading(false);
           void loadMessagingExtras(session.user.id, conversationsResult.data);
@@ -496,7 +487,17 @@ function App() {
         if (message.sender_id === profile.id) return;
 
         const conversation = databaseConversationsRef.current.find(item => item.id === message.conversation_id);
-        if (!conversation) return;
+        if (!conversation) {
+          // Nouvelle discussion (par exemple ouverte par un vendeur) : on la charge.
+          void loadConversation(message.conversation_id).then(() => {
+            if (schemaFeaturesRef.current.messageExtras) {
+              void supabase.from('messages').update({ delivered_at: new Date().toISOString() }).eq('id', message.id)
+                .then(({ error }) => { if (error) console.info('Accusé de réception non enregistré.', error); });
+            }
+          });
+          playIncomingSound();
+          return;
+        }
 
         const isOpen = route.page === 'messages'
           && (profile.type === 'vendeur' ? route.id === conversation.id : route.id === conversation.shop_id);
@@ -594,13 +595,18 @@ function App() {
 
     const loadReviews = async () => {
       try {
-        const { data: reviews, error: reviewsError } = await supabase
-          .from('product_reviews')
-          .select('id, order_id, rating, comment, created_at')
-          .eq('product_id', selectedProduct.id)
-          .order('created_at', { ascending: false })
-          .limit(30);
+        // Avis avec prénom et photo de l'auteur ; ancienne requête si la fonction manque.
+        let { data: reviews, error: reviewsError } = await supabase.rpc('get_product_reviews', { p_product_id: selectedProduct.id });
+        if (reviewsError) {
+          ({ data: reviews, error: reviewsError } = await supabase
+            .from('product_reviews')
+            .select('id, order_id, rating, comment, created_at')
+            .eq('product_id', selectedProduct.id)
+            .order('created_at', { ascending: false })
+            .limit(30));
+        }
         if (reviewsError) throw reviewsError;
+        reviews = reviews || [];
 
         let eligibleOrder = '';
         if (profile?.id && profile.type === 'client') {
@@ -1069,6 +1075,67 @@ function App() {
     } catch (error) {
       console.error('Impossible de modifier les boutiques suivies.', error);
       setNotice('Impossible de mettre à jour votre abonnement. Vérifiez que la migration marketplace est installée.');
+    }
+  }
+
+  function buildConversation(conversation, userId, profileType) {
+    const orderedMessages = (conversation.messages || [])
+      .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    return {
+      ...conversation,
+      unreadCount: orderedMessages.filter(message => message.sender_id !== userId && !message.read_at).length,
+      lastActivityAt: orderedMessages.at(-1)?.created_at || conversation.created_at,
+      messages: orderedMessages.map(message => mapMessage(message, userId, profileType))
+    };
+  }
+
+  // Charge une discussion inconnue (nouvelle) et le nom/la photo de l'interlocuteur.
+  async function loadConversation(conversationId) {
+    if (!supabase || !profile?.id || !conversationId) return null;
+    const [{ data, error }, contactsResult] = await Promise.all([
+      supabase.from('conversations').select('*, shops!conversations_shop_id_fkey(id, name, location, phone, logo_url, owner_id, ai_enabled), messages!messages_conversation_id_fkey(*)').eq('id', conversationId).maybeSingle(),
+      supabase.rpc('get_conversation_contacts')
+    ]);
+    if (error || !data) { if (error) console.error('Impossible de charger la discussion.', error); return null; }
+    const conversation = buildConversation(data, profile.id, profile.type);
+    if (!contactsResult.error) {
+      setConversationContacts(Object.fromEntries((contactsResult.data || []).map(row => [row.conversation_id, {
+        userId: row.user_id, name: (row.full_name || '').trim(), avatarUrl: row.avatar_url || ''
+      }])));
+    }
+    setDatabaseConversations(current => [conversation, ...current.filter(item => item.id !== conversation.id)]
+      .sort((a, b) => new Date(b.lastActivityAt || b.created_at) - new Date(a.lastActivityAt || a.created_at)));
+    setHiddenConversationIds(current => current.filter(id => id !== conversation.id));
+    return conversation;
+  }
+
+  // Le vendeur écrit à un client de l'annuaire.
+  async function startCustomerConversation(customerId) {
+    if (!supabase || profile?.type !== 'vendeur') return false;
+    const { data: conversationId, error } = await supabase.rpc('start_customer_conversation', { p_customer_id: customerId });
+    if (error) { setNotice(error.message || 'Impossible d’ouvrir cette discussion.'); return false; }
+    if (!databaseConversationsRef.current.some(item => item.id === conversationId)) await loadConversation(conversationId);
+    setActiveConversation(conversationId);
+    navigate(`#/messages/${conversationId}`);
+    return true;
+  }
+
+  async function listCustomers(search = '', offset = 0) {
+    const { data, error } = await supabase.rpc('list_customers', { p_search: search, p_limit: 30, p_offset: offset });
+    if (error) throw error;
+    return data || [];
+  }
+
+  async function setDiscoverable(discoverable) {
+    if (!supabase || !profile?.id) return;
+    const previous = profile.discoverable !== false;
+    setProfile(current => current ? { ...current, discoverable } : current);
+    const { error } = await supabase.from('profiles').update({ discoverable }).eq('id', profile.id);
+    if (error) {
+      setProfile(current => current ? { ...current, discoverable: previous } : current);
+      setNotice('Ce réglage sera disponible après la mise à jour du serveur.');
+    } else {
+      setNotice(discoverable ? 'Les boutiques peuvent maintenant vous trouver.' : 'Vous n’apparaissez plus dans la liste des clients des boutiques.');
     }
   }
 
@@ -2012,7 +2079,8 @@ function App() {
     : item.id === 'accueil'
       ? route.page === 'accueil'
       : route.page === item.id;
-  const avatarImage = profile?.type === 'vendeur' ? profile?.shopLogo || profile?.profilePhoto : profile?.profilePhoto;
+  // La photo de profil d'abord ; pour un vendeur sans photo, le logo de la boutique.
+  const avatarImage = profile?.profilePhoto || (profile?.type === 'vendeur' ? profile?.shopLogo : '');
   const profileInitials = profile?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr') || '';
   useEffect(() => { setProfileAvatarFailed(false); }, [avatarImage]);
   const desktopLinks = [
@@ -2054,6 +2122,9 @@ function App() {
     chatActivity,
     checkout,
     conversationContacts,
+    listCustomers,
+    setDiscoverable,
+    startCustomerConversation,
     deleteMessageForEveryone,
     deleteMessageForMe,
     editMessage,

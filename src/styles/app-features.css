@@ -676,3 +676,22 @@ button.thread-recipient-profile:hover { background: var(--surface-2); }
 .chat-audio-progress::-webkit-slider-thumb { width: 12px; height: 12px; border-radius: 50%; background: currentColor; -webkit-appearance: none; }
 .chat-audio-progress::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: currentColor; }
 .chat-audio-time { min-width: 32px; margin: 0 !important; font-size: 11px; opacity: .85; }
+
+/* Annuaire des clients (vendeurs) */
+.messages-new-chat { margin-left: auto; gap: 8px; white-space: nowrap; }
+.customer-directory { width: min(520px, 100%); }
+.customer-directory .conversation-search { margin: 0; }
+.customer-directory-note { margin: 0; color: var(--muted); font-size: 12px; }
+.customer-directory-list { display: grid; gap: 4px; max-height: 52dvh; overflow-y: auto; }
+.customer-row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.customer-row:last-of-type { border-bottom: 0; }
+.customer-row .conversation-avatar { position: relative; flex: none; }
+.customer-row-info { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.customer-row-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-row-info small { color: var(--muted); font-size: 12px; }
+.customer-row .button { gap: 6px; }
+/* Avis : auteur avec photo */
+.review-author { display: flex; align-items: center; gap: 8px; }
+.review-author .avatar-xs { display: grid; width: 28px; height: 28px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; color: var(--ink-2); background: var(--surface-2); font-size: 12px; font-weight: 700; }
+.review-author .avatar-xs img { width: 100%; height: 100%; object-fit: cover; }
+.review-author strong { font-size: 13px; }
