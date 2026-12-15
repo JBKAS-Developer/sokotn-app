@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faEye, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { supabase } from '../../lib/supabase.js';
 
 // Appel d'une fonction d'administration ; renvoie les données ou lève une erreur lisible.
@@ -76,7 +78,7 @@ export function useConfirm() {
   return [element, ask];
 }
 
-function ConfirmDialog({ title, message, confirmLabel = 'Confirmer', danger = false, reason = false, reasonLabel = 'Motif', reasonRequired = false, reasonPlaceholder = '', onClose }) {
+function ConfirmDialog({ title, message, confirmLabel = 'Confirmer', danger = false, reason = false, reasonLabel = 'Motif', reasonRequired = false, reasonMin = 3, reasonPlaceholder = '', onClose }) {
   const [text, setText] = useState('');
   const inputRef = useRef(null);
   useEffect(() => { inputRef.current?.focus(); }, []);
@@ -85,12 +87,12 @@ function ConfirmDialog({ title, message, confirmLabel = 'Confirmer', danger = fa
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  const disabled = reasonRequired && text.trim().length < 3;
+  const disabled = reasonRequired && text.trim().length < reasonMin;
   return <div className="admin-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(null); }}>
     <form className="admin-dialog" role="dialog" aria-modal="true" aria-label={title} onSubmit={event => { event.preventDefault(); if (!disabled) onClose(text.trim()); }}>
       <h3>{title}</h3>
       {message && <p>{message}</p>}
-      {reason && <label>{reasonLabel}<textarea ref={inputRef} rows={3} value={text} placeholder={reasonPlaceholder} onChange={event => setText(event.target.value)} maxLength={300} /></label>}
+      {reason && <label>{reasonLabel}<textarea ref={inputRef} rows={3} value={text} placeholder={reasonPlaceholder} onChange={event => setText(event.target.value)} maxLength={300} />{reasonRequired && <small className="admin-dialog-count">{text.trim().length < reasonMin ? `${reasonMin} caractères au moins` : 'Motif prêt'}</small>}</label>}
       <div className="admin-dialog-actions">
         <button className="button button-ghost" type="button" onClick={() => onClose(null)}>Annuler</button>
         <button className={`button ${danger ? 'button-danger' : 'button-primary'}`} type="submit" disabled={disabled} ref={reason ? undefined : inputRef}>{confirmLabel}</button>
@@ -106,4 +108,49 @@ export function Pager({ page, hasMore, onChange }) {
     <span>Page {page + 1}</span>
     <button className="button button-outline button-sm" type="button" disabled={!hasMore} onClick={() => onChange(page + 1)}>Suivant</button>
   </div>;
+}
+
+// Fenêtre de détails (s'ouvre au-dessus de la liste).
+export function Modal({ title, subtitle, media, onClose, children, footer, wide = false }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key !== 'Escape' || document.querySelector('.admin-dialog-backdrop, .admin-viewer')) return;
+      closeRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    document.body.classList.add('admin-modal-open');
+    return () => { window.removeEventListener('keydown', onKey); document.body.classList.remove('admin-modal-open'); };
+  }, []);
+  return <div className="admin-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className={`admin-modal${wide ? ' is-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <header className="admin-modal-head">
+        {media}
+        <div><h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div>
+        <button className="icon-button" type="button" aria-label="Fermer" onClick={onClose}><FontAwesomeIcon icon={faXmark} /></button>
+      </header>
+      <div className="admin-modal-body">{children}</div>
+      {footer && <footer className="admin-modal-foot">{footer}</footer>}
+    </section>
+  </div>;
+}
+
+export function DetailsButton({ onClick, label = 'Détails' }) {
+  return <button className="button button-outline button-sm admin-details-button" type="button" onClick={onClick}><FontAwesomeIcon icon={faEye} /> {label}</button>;
+}
+
+// Tableau : chaque ligne a un bouton « Détails ». Sur téléphone, les lignes deviennent des fiches.
+export function DataTable({ columns, rows, onOpen, rowKey = row => row.id, detailsLabel }) {
+  return <div className="admin-table-wrap"><table className="admin-table is-stackable">
+    <thead><tr>{columns.map(column => <th key={column.label} className={column.className}>{column.label}</th>)}<th className="admin-col-action"><span className="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{rows.map(row => <tr key={rowKey(row)}>
+      {columns.map(column => <td key={column.label} data-label={column.label} className={column.className}>{column.render(row)}</td>)}
+      <td className="admin-col-action"><DetailsButton label={detailsLabel} onClick={() => onOpen(row)} /></td>
+    </tr>)}</tbody>
+  </table></div>;
+}
+
+export function Facts({ items }) {
+  return <dl className="admin-facts">{items.filter(Boolean).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}</dl>;
 }

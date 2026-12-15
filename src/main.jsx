@@ -771,9 +771,9 @@ function App() {
     return () => document.removeEventListener('keydown', closeSellerMenu);
   }, [sellerMenuOpen]);
   useEffect(() => {
-    const timer = window.setInterval(() => setSlideIndex(index => (index + 1) % 3), 5200);
-    return () => window.clearInterval(timer);
-  }, []);
+    const timer = window.setTimeout(() => setSlideIndex(index => index + 1), 6000);
+    return () => window.clearTimeout(timer);
+  }, [slideIndex]);
   useEffect(() => {
     if (!storyViewer || storyPaused) return undefined;
     const timer = window.setTimeout(() => {

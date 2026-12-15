@@ -1052,3 +1052,56 @@ button.notification-row:hover strong { color: var(--brand-strong); }
 .notification-detail-icon { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%; color: var(--brand); background: var(--brand-soft); font-size: 18px; }
 .notification-detail-body { margin: 0; color: var(--ink-2); font-size: 15px; line-height: 1.7; white-space: pre-line; }
 .notification-detail .button { justify-self: start; }
+
+/* ---------- Accueil : bannière compacte avec photos animées ---------- */
+.home-banner { position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 230px; height: clamp(230px, 30vw, 330px); overflow: hidden; border-radius: 24px; background: #1b0d10; box-shadow: 0 18px 40px rgb(80 0 8 / 18%); }
+.home-banner-photos { position: absolute; z-index: -2; inset: 0; }
+.home-banner-photos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.12); transition: opacity 1.1s ease, transform 7s linear; }
+.home-banner-photos img.is-active { opacity: 1; transform: scale(1); }
+.home-banner::before { position: absolute; z-index: -1; inset: 0; content: ''; background: linear-gradient(100deg, rgb(20 6 9 / 88%) 0%, rgb(120 10 20 / 62%) 45%, rgb(0 0 0 / 8%) 100%), linear-gradient(0deg, rgb(0 0 0 / 45%), transparent 55%); }
+.home-banner-content { display: grid; justify-items: start; gap: 8px; max-width: 620px; padding: 26px 30px 44px; color: #fff; }
+.home-banner-content > * { animation: banner-in .7s cubic-bezier(.2, .8, .2, 1) both; }
+.home-banner-content > :nth-child(2) { animation-delay: .08s; }
+.home-banner-content > :nth-child(3) { animation-delay: .16s; }
+.home-banner-content > :nth-child(4) { animation-delay: .24s; }
+@keyframes banner-in { from { opacity: 0; transform: translateY(18px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+.home-banner-kicker { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 999px; background: rgb(255 255 255 / 14%); font-size: 12px; font-weight: 700; letter-spacing: .02em; backdrop-filter: blur(6px); }
+.home-banner h1 { margin: 0; color: #fff; font-size: clamp(22px, 3.4vw, 38px); line-height: 1.08; letter-spacing: -.02em; text-shadow: 0 2px 18px rgb(0 0 0 / 30%); overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-banner p { margin: 0; max-width: 520px; color: rgb(255 255 255 / 86%); font-size: clamp(13px, 1.4vw, 16px); display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-banner-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; padding: 10px 18px; border: 0; border-radius: 999px; color: var(--brand-strong); background: #fff; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: 0 10px 24px rgb(0 0 0 / 22%); transition: transform .2s, box-shadow .2s; }
+.home-banner-cta:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgb(0 0 0 / 28%); }
+.home-banner-cta svg { transition: transform .2s; }
+.home-banner-cta:hover svg { transform: translateX(3px); }
+.home-banner-dots { position: absolute; right: 22px; bottom: 18px; left: 30px; display: flex; gap: 6px; max-width: 260px; }
+.home-banner-dots button { position: relative; flex: 1; height: 4px; padding: 0; overflow: hidden; border: 0; border-radius: 999px; background: rgb(255 255 255 / 32%); cursor: pointer; }
+.home-banner-dots button::after { position: absolute; inset: -8px 0; content: ''; }
+.home-banner-dots i { position: absolute; inset: 0; width: 0; border-radius: inherit; background: #fff; }
+.home-banner-dots button.is-active i { animation: banner-progress 6s linear forwards; }
+@keyframes banner-progress { to { width: 100%; } }
+@media (max-width: 640px) {
+  .home-banner { height: 210px; min-height: 210px; border-radius: 18px; }
+  .home-banner-content { gap: 6px; padding: 18px 18px 36px; }
+  .home-banner-cta { padding: 8px 14px; font-size: 13px; }
+  .home-banner-dots { left: 18px; bottom: 14px; }
+  .home-banner::before { background: linear-gradient(0deg, rgb(20 6 9 / 90%) 0%, rgb(90 8 16 / 55%) 60%, rgb(0 0 0 / 15%) 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-banner-photos img { transition: opacity .3s; transform: none; }
+  .home-banner-content > * { animation: none; }
+}
+.home-banner { height: clamp(210px, 22vw, 270px); }
+.home-banner-photos img.is-soft { filter: blur(14px) saturate(1.2); transform: scale(1.25); }
+.home-banner-photos img.is-soft.is-active { transform: scale(1.15); }
+.home-banner-product { position: absolute; top: 50%; right: clamp(20px, 6vw, 80px); display: grid; gap: 0; width: clamp(120px, 13vw, 170px); padding: 0; overflow: hidden; border: 4px solid rgb(255 255 255 / 92%); border-radius: 18px; background: #fff; box-shadow: 0 24px 50px rgb(0 0 0 / 35%); cursor: pointer; transform: translateY(-50%) rotate(3deg); animation: banner-product-in .8s cubic-bezier(.2, .8, .2, 1) both, banner-float 5s ease-in-out .8s infinite; }
+.home-banner-product img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.home-banner-product span { padding: 6px 10px; color: var(--brand-strong); font-weight: 800; font-size: 14px; text-align: center; }
+@keyframes banner-product-in { from { opacity: 0; transform: translateY(-30%) rotate(10deg) scale(.85); } to { opacity: 1; transform: translateY(-50%) rotate(3deg); } }
+@keyframes banner-float { 0%, 100% { transform: translateY(-50%) rotate(3deg); } 50% { transform: translateY(-54%) rotate(1deg); } }
+@media (max-width: 640px) {
+  .home-banner { height: 200px; min-height: 200px; }
+  .home-banner-product { top: 16px; right: 14px; width: 92px; border-width: 3px; border-radius: 14px; transform: rotate(4deg); animation: banner-product-in-m .7s cubic-bezier(.2, .8, .2, 1) both; }
+  .home-banner-product span { padding: 3px 4px; font-size: 11px; }
+  .home-banner:has(.home-banner-product) .home-banner-content { padding-right: 118px; }
+}
+@keyframes banner-product-in-m { from { opacity: 0; transform: rotate(12deg) scale(.8); } to { opacity: 1; transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .home-banner-product { animation: none; } }

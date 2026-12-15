@@ -4,7 +4,7 @@ export const PERMISSIONS = [
   { id: 'dashboard.view', group: 'Vue d’ensemble', label: 'Voir le tableau de bord', can: 'Voir les chiffres clés : inscriptions, commandes, chiffre d’affaires, tâches en attente.', cannot: 'Ne modifie rien.' },
   { id: 'activity.view', group: 'Vue d’ensemble', label: 'Voir l’activité en direct', can: 'Suivre en temps réel les actions des utilisateurs (inscriptions, connexions, commandes, produits…).', cannot: 'Ne voit jamais le contenu des messages privés.' },
   { id: 'users.view', group: 'Utilisateurs', label: 'Consulter les comptes', can: 'Rechercher un utilisateur et voir son nom, son e-mail, son téléphone, son type de compte et sa date d’inscription.', cannot: 'Ne peut pas bloquer ni modifier un compte.' },
-  { id: 'users.manage', group: 'Utilisateurs', label: 'Bloquer / débloquer des comptes', can: 'Suspendre un compte (connexion impossible, boutique masquée) puis le rétablir.', cannot: 'Ne peut pas bloquer un super administrateur (sauf s’il l’est lui-même) ni son propre compte.' },
+  { id: 'users.manage', group: 'Utilisateurs', label: 'Bloquer / débloquer des comptes (super administrateur uniquement)', can: 'Réservé au super administrateur : bloquer un compte avec un motif (connexion impossible, boutique masquée) puis le rétablir.', cannot: 'Les autres rôles ne peuvent jamais bloquer un compte, même avec cette case. Personne ne peut bloquer son propre compte ni un super administrateur.' },
   { id: 'shops.view', group: 'Boutiques', label: 'Consulter les boutiques', can: 'Voir toutes les boutiques, leur propriétaire, leurs produits et leurs ventes.', cannot: 'Ne peut pas suspendre une boutique.' },
   { id: 'shops.manage', group: 'Boutiques', label: 'Suspendre des boutiques et codes promo', can: 'Masquer une boutique aux clients et la remettre en ligne, désactiver un code promo abusif. Le vendeur est prévenu.', cannot: 'Ne touche pas aux vérifications KYC.' },
   { id: 'shops.certify', group: 'Boutiques', label: 'Vérifier les KYC', can: 'Voir les pièces d’identité envoyées par les vendeurs, accepter ou refuser la vérification (le vendeur reçoit une notification et un e-mail).', cannot: 'Ne peut pas suspendre une boutique.' },
@@ -159,4 +159,9 @@ export function brandPalette(hex) {
   const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
   const mix = (target, ratio) => `#${channels.map(channel => Math.round(channel + (target - channel) * ratio).toString(16).padStart(2, '0')).join('')}`;
   return { brand: `#${match[1]}`, strong: mix(0, .18), soft: mix(255, .9), tint: mix(255, .96) };
+}
+
+export function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 }

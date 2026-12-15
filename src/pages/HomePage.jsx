@@ -7,7 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../app/AppContext.js';
 import { SellerAvatarMark } from '../components/SellerMark.jsx';
-import { ProductGrid, SearchBox, SectionHeading } from '../components/ui.jsx';
+import { ProductGrid, SectionHeading } from '../components/ui.jsx';
 import { normalizeStorefront, themeColor } from '../features/storefront/storefront.js';
 import { CATEGORIES } from '../../data.js';
 
@@ -31,51 +31,47 @@ function ShopShowcase({ shop, productCount, onOpen }) {
 
 export function HomePage() {
   const { catalogStatus, databaseShops, featuredProducts, navigate, openCategory, openProduct, openStore, openStoriesFor, productPrice, products, profile, resetAuthForm, seenStoryIds, setAccountView, setDeliveryFilter, setSellerView, setSlideIndex, setStoryComposerOpen, slideIndex, storiesLoading, storyGroups } = useApp();
+  const productSlides = [...products.filter(product => product.image && product.originalPrice > product.price), ...featuredProducts.filter(product => product.image)]
+    .filter((product, index, list) => list.findIndex(item => item.id === product.id) === index).slice(0, 3)
+    .map(product => {
+      const discount = product.originalPrice > product.price ? Math.round((1 - product.price / product.originalPrice) * 100) : 0;
+      return { id: `p-${product.id}`, icon: discount ? faTag : faStore, kicker: discount ? `Promo −${discount} %` : `Nouveau · ${product.shopName || 'Boutique locale'}`, title: product.name, text: discount ? `${productPrice(product)} au lieu de ${Number(product.originalPrice).toLocaleString('fr-FR')} FC chez ${product.shopName || 'une boutique locale'}.` : `${productPrice(product)} · disponible à Goma.`, image: product.image, cta: 'Voir l’offre', action: () => openProduct(product), product };
+    });
   const slides = [
-    { kicker: 'Le marché local de Goma', title: 'Tout Goma dans votre poche', text: 'Comparez les prix, discutez avec les vendeurs et payez cash à la livraison.', image: 'photo-1556742049-0cfed4f6a45d' },
-    { kicker: 'Livraison rapide', title: 'Commandé ce matin, livré aujourd’hui', text: `Commandez avant ${CONFIG.sameDayCutoff} auprès des boutiques qui livrent le jour même.`, image: categoryImages.delivery },
+    { id: 'market', icon: faShoppingBag, kicker: 'Le marché local de Goma', title: 'Tout Goma dans votre poche', text: 'Comparez les prix, discutez avec les boutiques et payez cash à la livraison.', image: 'photo-1556742049-0cfed4f6a45d', cta: 'Explorer le catalogue', action: () => navigate('#/catalogue') },
+    ...productSlides.slice(0, 1),
+    { id: 'delivery', icon: faTruckFast, kicker: 'Livraison rapide', title: 'Commandé ce matin, livré aujourd’hui', text: `Commandez avant ${CONFIG.sameDayCutoff} auprès des boutiques qui livrent le jour même.`, image: categoryImages.delivery, cta: 'Offres express', action: () => { setDeliveryFilter('same-day'); navigate('#/catalogue'); } },
+    ...productSlides.slice(1),
     profile?.type === 'vendeur'
-      ? { kicker: 'Espace vendeur', title: 'Votre boutique, ouverte 24 h/24', text: 'Publiez vos produits, partagez des stories et suivez vos commandes.', image: categoryImages.services }
-      : { kicker: 'Vous êtes commerçant ?', title: 'Vendez en ligne, sans frais d’ouverture', text: 'Créez votre boutique gratuitement et touchez de nouveaux clients à Goma.', image: categoryImages.services }
+      ? { id: 'seller', icon: faStore, kicker: 'Espace boutique', title: 'Votre boutique, ouverte 24 h/24', text: 'Publiez vos produits, partagez des stories et suivez vos commandes.', image: categoryImages.services, cta: 'Gérer ma boutique', action: () => { setAccountView('seller'); navigate('#/compte'); } }
+      : { id: 'seller', icon: faStore, kicker: 'Vous êtes commerçant ?', title: 'Vendez en ligne, sans frais d’ouverture', text: 'Créez votre boutique gratuitement et touchez de nouveaux clients à Goma.', image: categoryImages.services, cta: 'Créer ma boutique', action: () => { resetAuthForm({ mode: 'register', type: 'vendeur' }); navigate('#/compte'); } }
   ];
-  const slide = slides[slideIndex % slides.length];
-  const showcaseProducts = featuredProducts.filter(product => product.image).slice(0, 2);
+  const active = slideIndex % slides.length;
+  const slide = slides[active];
   const deals = products.filter(product => product.originalPrice && product.originalPrice > product.price)
     .sort((a, b) => (b.originalPrice - b.price) / b.originalPrice - (a.originalPrice - a.price) / a.originalPrice).slice(0, 8);
   const sameDay = products.filter(product => product.delivery?.sameDay).slice(0, 8);
   const featuredShops = databaseShops.slice(0, 6);
   const showStories = storyGroups.length > 0 || storiesLoading || profile?.type === 'vendeur';
-  const quickCategories = MENU_CATEGORIES.slice(0, 5);
   const productCountFor = shopId => products.filter(product => product.shopId === shopId).length;
 
   return (
     <div className="page-container home-page">
       {catalogStatus === 'unconfigured' && <p className="notice-banner" role="status"><FontAwesomeIcon icon={faCircleCheck} />Les offres du marché ne sont pas disponibles pour le moment.</p>}
 
-      <section className="home-hero-v2" aria-label="À la une">
-        <div className="home-hero-bg" aria-hidden="true"><i /><i /><i /></div>
-        <div className="home-hero-main">
-          <span className="home-hero-kicker" key={`k-${slide.kicker}`}>{slide.kicker}</span>
-          <h1 key={`t-${slide.title}`}>{slide.title}</h1>
-          <p key={`p-${slide.text}`}>{slide.text}</p>
-          <div className="home-hero-search"><SearchBox variant="hero" /></div>
-          <div className="home-hero-chips">
-            {quickCategories.map(category => <button type="button" key={category.id} onClick={() => openCategory(category)}><FontAwesomeIcon icon={CATEGORY_ICONS[category.id] || faShoppingBag} /> {category.label.split(' & ')[0]}</button>)}
-          </div>
-          <div className="home-hero-stats">
-            <span><b>{databaseShops.length || '—'}</b> boutiques</span>
-            <span><b>{products.length || '—'}</b> produits</span>
-            <span><FontAwesomeIcon icon={faMoneyBillWave} /> Cash à la livraison</span>
-          </div>
-          <div className="home-hero-dots" role="tablist" aria-label="Messages à la une">{slides.map((item, index) => <button role="tab" aria-label={item.kicker} aria-selected={index === slideIndex % slides.length} className={index === slideIndex % slides.length ? 'is-active' : ''} type="button" key={item.title} onClick={() => setSlideIndex(index)} />)}</div>
+      <section className="home-banner" aria-roledescription="carrousel" aria-label="Annonces à la une">
+        <div className="home-banner-photos" aria-hidden="true">
+          {slides.map((item, index) => <img key={item.id} className={`${index === active ? 'is-active' : ''}${item.product ? ' is-soft' : ''}`} src={productImageSource(item.image, item.product ? 600 : 1400)} alt="" loading={index === 0 ? 'eager' : 'lazy'} />)}
         </div>
-        <div className="home-hero-visual" aria-hidden="true">
-          <img key={slide.image} className="home-hero-photo" src={productImageSource(slide.image, 900)} alt="" />
-          {showcaseProducts.map((product, index) => <button type="button" tabIndex={-1} className={`home-float-card card-${index + 1}`} key={product.id} onClick={() => openProduct(product)}>
-            <img src={productImageSource(product.image, 160)} alt="" />
-            <span><strong>{product.name}</strong><small>{productPrice(product)}</small></span>
-          </button>)}
-          <span className="home-float-badge"><FontAwesomeIcon icon={faTruckFast} /> Livré aujourd’hui</span>
+        <div className="home-banner-content" key={slide.id} aria-live="polite">
+          <span className="home-banner-kicker"><FontAwesomeIcon icon={slide.icon} /> {slide.kicker}</span>
+          <h1>{slide.title}</h1>
+          <p>{slide.text}</p>
+          <button className="home-banner-cta" type="button" onClick={slide.action}>{slide.cta} <FontAwesomeIcon icon={faArrowRight} /></button>
+        </div>
+        {slide.product && <button className="home-banner-product" type="button" key={`img-${slide.id}`} onClick={slide.action} aria-label={`Voir ${slide.product.name}`}><img src={productImageSource(slide.product.image, 500)} alt="" /><span>{productPrice(slide.product)}</span></button>}
+        <div className="home-banner-dots" role="tablist" aria-label="Choisir une annonce">
+          {slides.map((item, index) => <button role="tab" type="button" key={item.id} aria-label={item.kicker} aria-selected={index === active} className={index === active ? 'is-active' : ''} onClick={() => setSlideIndex(index)}><i key={index === active ? slideIndex : 'idle'} /></button>)}
         </div>
       </section>
 

@@ -3,7 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheck, faCrown, faPen, faPlus, faTrash, faUserPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { PERMISSIONS, PERMISSION_GROUPS, formatDateTime } from './adminConfig.js';
-import { Avatar, FilterChips, SectionHeader, StateBlock, rpc, useConfirm, useRpc } from './adminKit.jsx';
+import { Avatar, DataTable, Facts, FilterChips, Modal, SectionHeader, StateBlock, rpc, useConfirm, useRpc } from './adminKit.jsx';
 
 export default function AdminTeam() {
   const [tab, setTab] = useState('members');
@@ -19,6 +19,7 @@ function Members({ roles, reloadRoles }) {
   const { profile, setNotice, refreshAdminAccess } = useApp();
   const { data, loading, error, reload } = useRpc('admin_list_team', {});
   const [adding, setAdding] = useState(false);
+  const [openId, setOpenId] = useState(null);
   const [busy, setBusy] = useState('');
   const [dialog, confirm] = useConfirm();
   const roleById = useMemo(() => Object.fromEntries(roles.map(role => [role.id, role])), [roles]);
@@ -67,23 +68,34 @@ function Members({ roles, reloadRoles }) {
   }
 
   const rows = data || [];
+  const openMember = rows.find(member => member.user_id === openId);
   return <>
     {dialog}
     <div className="admin-toolbar"><p className="admin-hint">Un administrateur utilise son compte SokoTN habituel (client ou vendeur). Il doit d’abord créer un compte, puis vous l’ajoutez ici avec son adresse e-mail.</p><button className="button button-primary button-sm" type="button" onClick={() => setAdding(true)}><FontAwesomeIcon icon={faUserPlus} /> Ajouter un membre</button></div>
     {adding && <AddMember roles={roles} onClose={() => setAdding(false)} onAdded={() => { setAdding(false); void reload(); void reloadRoles(); }} />}
     <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} onRetry={reload} />
-    <div className="admin-team">{rows.map(member => <article key={member.user_id} className={`admin-card admin-member${member.active ? '' : ' is-inactive'}`}>
-      <div className="admin-who"><Avatar src={member.avatar_url} name={member.full_name} size={44} /><div><strong>{member.full_name || member.email}{member.user_id === profile.id && <span className="admin-you"> (vous)</span>}</strong><small>{member.email} · compte {member.account_role === 'vendeur' ? 'boutique' : 'client'}</small></div></div>
-      <div className="admin-member-role">
-        {member.role_id === 'super_admin' && <FontAwesomeIcon icon={faCrown} className="admin-crown" />}
-        <label><span className="visually-hidden">Rôle</span><select value={member.role_id} disabled={busy === member.user_id} onChange={event => changeRole(member, event.target.value)}>{roles.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}</select></label>
-      </div>
-      <small className="admin-member-meta">{member.active ? 'Actif' : 'Accès suspendu'} · ajouté le {formatDateTime(member.created_at)}{member.added_by_name ? ` par ${member.added_by_name}` : ''} · dernière connexion {formatDateTime(member.last_sign_in_at)}</small>
-      {member.user_id !== profile.id && <div className="button-row">
-        <button className="button button-outline button-sm" type="button" disabled={busy === member.user_id} onClick={() => toggleActive(member)}>{member.active ? 'Suspendre l’accès' : 'Rétablir l’accès'}</button>
-        <button className="button button-ghost button-sm danger-text" type="button" disabled={busy === member.user_id} onClick={() => remove(member)}><FontAwesomeIcon icon={faTrash} /> Retirer</button>
-      </div>}
-    </article>)}</div>
+    {rows.length > 0 && <DataTable rows={rows} rowKey={member => member.user_id} onOpen={member => setOpenId(member.user_id)} columns={[
+      { label: 'Membre', render: member => <div className="admin-who"><Avatar src={member.avatar_url} name={member.full_name} /><div><strong>{member.full_name || member.email}{member.user_id === profile.id && <span className="admin-you"> (vous)</span>}</strong><small>{member.email}</small></div></div> },
+      { label: 'Rôle', render: member => <span className="admin-type is-team">{member.role_id === 'super_admin' && <FontAwesomeIcon icon={faCrown} className="admin-crown" />} {roleById[member.role_id]?.label || member.role_id}</span> },
+      { label: 'Compte', render: member => member.account_role === 'vendeur' ? 'Boutique' : 'Client' },
+      { label: 'Dernière connexion', render: member => formatDateTime(member.last_sign_in_at) },
+      { label: 'Accès', render: member => member.active ? <span className="status-pill status-delivered">Actif</span> : <span className="status-pill status-cancelled">Suspendu</span> }
+    ]} />}
+    {openMember && <Modal title={openMember.full_name || openMember.email} subtitle={openMember.email} onClose={() => setOpenId(null)}
+      media={<Avatar src={openMember.avatar_url} name={openMember.full_name} size={52} />}
+      footer={openMember.user_id !== profile.id ? <>
+        <button className="button button-ghost danger-text" type="button" disabled={busy === openMember.user_id} onClick={() => remove(openMember)}><FontAwesomeIcon icon={faTrash} /> Retirer de l’équipe</button>
+        <button className="button button-outline" type="button" disabled={busy === openMember.user_id} onClick={() => toggleActive(openMember)}>{openMember.active ? 'Suspendre l’accès' : 'Rétablir l’accès'}</button>
+      </> : null}>
+      <label className="admin-field">Rôle<select value={openMember.role_id} disabled={busy === openMember.user_id} onChange={event => changeRole(openMember, event.target.value)}>{roles.map(role => <option key={role.id} value={role.id}>{role.label}</option>)}</select></label>
+      {roleById[openMember.role_id] && <RoleSummary role={roleById[openMember.role_id]} />}
+      <Facts items={[
+        ['Accès', openMember.active ? 'Actif' : 'Suspendu'],
+        ['Compte', openMember.account_role === 'vendeur' ? 'Boutique' : 'Client'],
+        ['Ajouté le', `${formatDateTime(openMember.created_at)}${openMember.added_by_name ? ` par ${openMember.added_by_name}` : ''}`],
+        ['Dernière connexion', formatDateTime(openMember.last_sign_in_at)]
+      ]} />
+    </Modal>}
   </>;
 }
 
