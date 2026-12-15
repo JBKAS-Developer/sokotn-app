@@ -1,0 +1,153 @@
+// Catalogue des permissions de l'espace administrateur (doit correspondre à
+// public.admin_permission_catalog() côté base de données).
+export const PERMISSIONS = [
+  { id: 'dashboard.view', group: 'Vue d’ensemble', label: 'Voir le tableau de bord', can: 'Voir les chiffres clés : inscriptions, commandes, chiffre d’affaires, tâches en attente.', cannot: 'Ne modifie rien.' },
+  { id: 'activity.view', group: 'Vue d’ensemble', label: 'Voir l’activité en direct', can: 'Suivre en temps réel les actions des utilisateurs (inscriptions, connexions, commandes, produits…).', cannot: 'Ne voit jamais le contenu des messages privés.' },
+  { id: 'users.view', group: 'Utilisateurs', label: 'Consulter les comptes', can: 'Rechercher un utilisateur et voir son nom, son e-mail, son téléphone, son type de compte et sa date d’inscription.', cannot: 'Ne peut pas bloquer ni modifier un compte.' },
+  { id: 'users.manage', group: 'Utilisateurs', label: 'Bloquer / débloquer des comptes', can: 'Suspendre un compte (connexion impossible, boutique masquée) puis le rétablir.', cannot: 'Ne peut pas bloquer un super administrateur (sauf s’il l’est lui-même) ni son propre compte.' },
+  { id: 'shops.view', group: 'Boutiques', label: 'Consulter les boutiques', can: 'Voir toutes les boutiques, leur propriétaire, leurs produits et leurs ventes.', cannot: 'Ne peut pas suspendre une boutique.' },
+  { id: 'shops.manage', group: 'Boutiques', label: 'Suspendre / réactiver des boutiques', can: 'Masquer une boutique aux clients et la remettre en ligne. Le vendeur est prévenu.', cannot: 'Ne touche pas aux certifications.' },
+  { id: 'shops.certify', group: 'Boutiques', label: 'Certifier les boutiques', can: 'Examiner les documents envoyés par les vendeurs et accorder ou refuser le badge « Certifiée ».', cannot: 'Ne peut pas suspendre une boutique.' },
+  { id: 'products.manage', group: 'Contenu', label: 'Modérer les produits', can: 'Voir tous les produits et retirer (archiver) un produit interdit ou trompeur, puis le rétablir.', cannot: 'Ne modifie pas le prix ni la description d’un vendeur.' },
+  { id: 'stories.moderate', group: 'Contenu', label: 'Modérer les stories', can: 'Voir les stories signalées, les supprimer ou classer les signalements.', cannot: 'Aucun accès aux commandes ni à l’argent.' },
+  { id: 'orders.view', group: 'Commandes et argent', label: 'Consulter les commandes', can: 'Voir toutes les commandes : client, boutique, montant, adresse de livraison, statut.', cannot: 'Ne peut pas annuler une commande.' },
+  { id: 'orders.manage', group: 'Commandes et argent', label: 'Annuler des commandes', can: 'Annuler une commande non livrée (fraude, litige).', cannot: 'Ne peut pas rembourser automatiquement.' },
+  { id: 'returns.manage', group: 'Commandes et argent', label: 'Arbitrer les retours', can: 'Voir les demandes de retour et trancher un litige entre client et vendeur.', cannot: 'Ne voit pas les retraits des vendeurs.' },
+  { id: 'payouts.view', group: 'Commandes et argent', label: 'Consulter les retraits', can: 'Voir les demandes de retrait Mobile Money des vendeurs.', cannot: 'Ne peut pas les valider.' },
+  { id: 'payouts.manage', group: 'Commandes et argent', label: 'Traiter les retraits', can: 'Passer un retrait en cours, payé (avec la référence de transaction) ou refusé.', cannot: 'N’envoie pas l’argent : le paiement se fait sur Mobile Money, ici on l’enregistre.' },
+  { id: 'broadcast.send', group: 'Communication', label: 'Envoyer des annonces', can: 'Envoyer une notification (et un push) à tous les utilisateurs, aux clients ou aux vendeurs.', cannot: 'Ne peut pas écrire en privé au nom d’un utilisateur.' },
+  { id: 'settings.manage', group: 'Application', label: 'Paramètres de l’application', can: 'Changer le nom, le logo, la couleur, l’annonce du site, les contacts, la maintenance et les inscriptions.', cannot: 'Ne gère pas l’équipe d’administration.' },
+  { id: 'audit.view', group: 'Sécurité', label: 'Voir le journal d’audit', can: 'Voir qui, dans l’équipe, a fait quelle action d’administration et quand.', cannot: 'Le journal ne peut être ni modifié ni effacé.' },
+  { id: 'team.manage', group: 'Sécurité', label: 'Gérer l’équipe (super administrateur)', can: 'Ajouter ou retirer des administrateurs, créer des rôles, nommer d’autres super administrateurs.', cannot: 'Réservé aux super administrateurs : ne peut être donné à aucun autre rôle.' }
+];
+
+export const PERMISSION_GROUPS = [...new Set(PERMISSIONS.map(item => item.group))];
+
+export const ADMIN_SECTIONS = [
+  { id: 'tableau', label: 'Tableau de bord', icon: 'gauge', permission: 'dashboard.view' },
+  { id: 'activite', label: 'Activité en direct', icon: 'bolt', permission: 'activity.view' },
+  { id: 'utilisateurs', label: 'Utilisateurs', icon: 'users', permission: 'users.view' },
+  { id: 'boutiques', label: 'Boutiques', icon: 'store', permission: 'shops.view', also: ['shops.certify'] },
+  { id: 'produits', label: 'Produits', icon: 'box', permission: 'products.manage' },
+  { id: 'stories', label: 'Stories signalées', icon: 'flag', permission: 'stories.moderate' },
+  { id: 'commandes', label: 'Commandes', icon: 'receipt', permission: 'orders.view' },
+  { id: 'retours', label: 'Retours et litiges', icon: 'rotate', permission: 'returns.manage' },
+  { id: 'retraits', label: 'Retraits vendeurs', icon: 'wallet', permission: 'payouts.view' },
+  { id: 'annonces', label: 'Annonces', icon: 'bullhorn', permission: 'broadcast.send' },
+  { id: 'equipe', label: 'Équipe et rôles', icon: 'shield', permission: 'team.manage' },
+  { id: 'parametres', label: 'Paramètres', icon: 'gear', permission: 'settings.manage' },
+  { id: 'audit', label: 'Journal d’audit', icon: 'clipboard', permission: 'audit.view' }
+];
+
+// Familles d'événements de l'activité en direct (pour filtrer et mettre en sourdine).
+export const EVENT_FAMILIES = [
+  { id: 'user.signup', label: 'Inscriptions' },
+  { id: 'user.login', label: 'Connexions' },
+  { id: 'user.profile', label: 'Profils modifiés' },
+  { id: 'user.deleted', label: 'Comptes supprimés' },
+  { id: 'shop.created', label: 'Nouvelles boutiques' },
+  { id: 'shop.updated', label: 'Boutiques modifiées' },
+  { id: 'shop.followed', label: 'Abonnements' },
+  { id: 'shop.unfollowed', label: 'Désabonnements' },
+  { id: 'product.insert', label: 'Produits ajoutés' },
+  { id: 'product.update', label: 'Produits modifiés' },
+  { id: 'product.delete', label: 'Produits supprimés' },
+  { id: 'product.saved', label: 'Ajouts aux favoris' },
+  { id: 'product.unsaved', label: 'Retraits des favoris' },
+  { id: 'story.published', label: 'Stories publiées' },
+  { id: 'story.deleted', label: 'Stories supprimées' },
+  { id: 'story.reported', label: 'Stories signalées' },
+  { id: 'order.created', label: 'Nouvelles commandes' },
+  { id: 'order.status', label: 'Statuts de commande' },
+  { id: 'return.requested', label: 'Demandes de retour' },
+  { id: 'return.updated', label: 'Retours mis à jour' },
+  { id: 'payout.requested', label: 'Demandes de retrait' },
+  { id: 'payout.updated', label: 'Retraits mis à jour' },
+  { id: 'certification.requested', label: 'Demandes de certification' },
+  { id: 'certification.updated', label: 'Certifications mises à jour' },
+  { id: 'review.created', label: 'Avis clients' },
+  { id: 'conversation.started', label: 'Nouvelles discussions' },
+  { id: 'message.sent', label: 'Messages envoyés' },
+  { id: 'coupon.insert', label: 'Codes promo créés' },
+  { id: 'coupon.update', label: 'Codes promo modifiés' },
+  { id: 'coupon.delete', label: 'Codes promo supprimés' }
+];
+
+export const AUDIT_LABELS = {
+  'user.block': 'a bloqué un compte',
+  'user.unblock': 'a débloqué un compte',
+  'shop.suspend': 'a suspendu une boutique',
+  'shop.reactivate': 'a réactivé une boutique',
+  'certification.approve': 'a certifié une boutique',
+  'certification.reject': 'a refusé une certification',
+  'product.archived': 'a retiré un produit',
+  'product.active': 'a rétabli un produit',
+  'product.draft': 'a mis un produit en brouillon',
+  'story.remove': 'a supprimé une story',
+  'story.dismiss_reports': 'a classé des signalements',
+  'order.cancel': 'a annulé une commande',
+  'return.approved': 'a accepté un retour',
+  'return.rejected': 'a refusé un retour',
+  'return.resolved': 'a clôturé un litige',
+  'payout.processing': 'a mis un retrait en cours',
+  'payout.paid': 'a validé un retrait',
+  'payout.rejected': 'a refusé un retrait',
+  'broadcast.send': 'a envoyé une annonce',
+  'team.add': 'a ajouté un membre à l’équipe',
+  'team.update': 'a modifié un membre de l’équipe',
+  'team.remove': 'a retiré un membre de l’équipe',
+  'role.save': 'a enregistré un rôle',
+  'role.delete': 'a supprimé un rôle',
+  'settings.update': 'a modifié les paramètres'
+};
+
+export const ORDER_STATUS = {
+  pending: 'En attente', confirmed: 'Confirmée', preparing: 'En préparation', shipped: 'En livraison', delivered: 'Livrée', cancelled: 'Annulée'
+};
+
+export const DEFAULT_SETTINGS = {
+  branding: { appName: 'SokoTN', tagline: 'Le marché local de Goma', logoUrl: '', brandColor: '#d71f2b' },
+  announcement: { enabled: false, text: '', link: '' },
+  support: { email: 'sokotn10@gmail.com', phone: '', whatsapp: '' },
+  maintenance: { enabled: false, message: 'SokoTN est en cours de maintenance. Revenez dans quelques minutes.' },
+  seo: { description: '' },
+  signups: { clients: true, sellers: true },
+  moderation: { autoHideStoryReports: 3 }
+};
+
+export function mergeSettings(rows) {
+  const result = structuredClone(DEFAULT_SETTINGS);
+  for (const row of rows || []) {
+    if (row?.key && row.value && typeof row.value === 'object') result[row.key] = { ...(result[row.key] || {}), ...row.value };
+  }
+  return result;
+}
+
+export function formatFc(value) {
+  return `${Math.round(Number(value) || 0).toLocaleString('fr-FR')} FC`;
+}
+
+export function formatDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return date.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+export function timeAgo(value) {
+  if (!value) return '';
+  const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+  if (seconds < 60) return 'à l’instant';
+  if (seconds < 3600) return `il y a ${Math.floor(seconds / 60)} min`;
+  if (seconds < 86400) return `il y a ${Math.floor(seconds / 3600)} h`;
+  return formatDateTime(value);
+}
+
+// Couleur de marque : dérive une version foncée et une teinte claire.
+export function brandPalette(hex) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!match) return null;
+  const value = parseInt(match[1], 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  const mix = (target, ratio) => `#${channels.map(channel => Math.round(channel + (target - channel) * ratio).toString(16).padStart(2, '0')).join('')}`;
+  return { brand: `#${match[1]}`, strong: mix(0, .18), soft: mix(255, .9), tint: mix(255, .96) };
+}

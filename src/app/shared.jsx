@@ -436,6 +436,8 @@ export async function fetchUserProfile(user) {
     homeAddress: profile.home_address,
     profilePhoto: profile.avatar_url || '',
     discoverable: profile.discoverable !== false,
+    blockedAt: profile.blocked_at || null,
+    blockedReason: profile.blocked_reason || '',
     shopName: shop?.name || '',
     shopId: shop?.id || '',
     shopPhone: shop?.phone || '',

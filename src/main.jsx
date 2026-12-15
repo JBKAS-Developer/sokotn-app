@@ -1,17 +1,19 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBars, faBell, faShoppingCart, faStore, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faBell, faShieldHalved, faShoppingCart, faStore, faUser } from '@fortawesome/free-solid-svg-icons';
 import { CATEGORIES, CONFIG, QUARTIERS } from '../data.js';
 import { fetchProducts, fetchShops, isSupabaseConfigured, mapProduct, PRODUCT_SELECT, supabase } from './lib/supabase.js';
 import { useChatRealtime } from './features/messages/useChatRealtime.js';
-import { getAttachmentUrl, mapMessage, uploadAttachment } from './features/messages/chatUtils.js';
+import { compressImage, getAttachmentUrl, mapMessage, uploadAttachment } from './features/messages/chatUtils.js';
+import { normalizeStorefront } from './features/storefront/storefront.js';
 import { getPushState, refreshPushSubscription } from './lib/push.js';
 import { CURRENCY_MODES, DEFAULT_RATE, formatProductEquivalent, formatProductPrice } from './lib/currency.js';
 import logo from './assets/sokotn-logo.png';
 import splashLogo from './assets/sokotn-logo-light.png';
 import './styles/app.css';
 import './styles/app-features.css';
+import { brandPalette, mergeSettings } from './features/admin/adminConfig.js';
 import {
   MENU_CATEGORIES,
   STORAGE,
@@ -34,6 +36,7 @@ import { AppContext } from './app/AppContext.js';
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx').then(module => ({ default: module.AccountPage })));
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx').then(module => ({ default: module.MessagesPage })));
 const CartPage = lazy(() => import('./pages/CartPage.jsx').then(module => ({ default: module.CartPage })));
+const AdminPage = lazy(() => import('./features/admin/AdminPage.jsx').then(module => ({ default: module.AdminPage })));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage.jsx').then(module => ({ default: module.NotificationsPage })));
 const StoryComposer = lazy(() => import('./components/stories/StoryComposer.jsx'));
 const StoryViewer = lazy(() => import('./components/stories/StoryViewer.jsx'));
@@ -170,6 +173,11 @@ function App() {
   const [conversationContacts, setConversationContacts] = useState({});
   const [messageStates, setMessageStates] = useState({});
   const [storefrontEditing, setStorefrontEditing] = useState(false);
+  // Paramètres publics de l'application (nom, logo, couleur, annonce, maintenance…).
+  const [appSettings, setAppSettings] = useState(() => mergeSettings(readStorage('sokotn.appSettings', [])));
+  // Accès administrateur du compte connecté (null si la personne ne fait pas partie de l'équipe).
+  const [adminAccess, setAdminAccess] = useState(null);
+  const [adminLoading, setAdminLoading] = useState(false);
   const { onlineIds, activity: chatActivity, sendActivity } = useChatRealtime(supabase, profile?.id);
   const schemaFeaturesRef = useRef(schemaFeatures);
   schemaFeaturesRef.current = schemaFeatures;
@@ -196,6 +204,52 @@ function App() {
     const removeTimer = window.setTimeout(() => setSplashPhase('hidden'), 1050);
     return () => { window.clearTimeout(closeTimer); window.clearTimeout(removeTimer); };
   }, []);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    const loadSettings = () => supabase.from('app_settings').select('key, value').then(({ data, error }) => {
+      if (!active || error) return;
+      setAppSettings(mergeSettings(data));
+      try { localStorage.setItem('sokotn.appSettings', JSON.stringify(data)); } catch { /* stockage indisponible */ }
+    });
+    void loadSettings();
+    const onVisible = () => { if (document.visibilityState === 'visible') void loadSettings(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { active = false; document.removeEventListener('visibilitychange', onVisible); };
+  }, []);
+
+  // Applique l'identité visuelle choisie par l'administration.
+  useEffect(() => {
+    const { branding, seo } = appSettings;
+    const name = branding.appName?.trim() || 'SokoTN';
+    document.title = branding.tagline ? `${name} · ${branding.tagline}` : name;
+    const palette = brandPalette(branding.brandColor);
+    const rootStyle = document.documentElement.style;
+    if (palette) {
+      rootStyle.setProperty('--brand', palette.brand);
+      rootStyle.setProperty('--brand-strong', palette.strong);
+      rootStyle.setProperty('--brand-soft', palette.soft);
+      rootStyle.setProperty('--brand-tint', palette.tint);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', palette.brand);
+    }
+    if (seo?.description) document.querySelector('meta[name="description"]')?.setAttribute('content', seo.description);
+  }, [appSettings]);
+
+  const refreshAdminAccess = useCallback(async () => {
+    if (!supabase || !profile?.id) { setAdminAccess(null); return null; }
+    setAdminLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('admin_me');
+      const access = error ? null : data || null;
+      setAdminAccess(access);
+      return access;
+    } finally {
+      setAdminLoading(false);
+    }
+  }, [profile?.id]);
+
+  useEffect(() => { void refreshAdminAccess(); }, [refreshAdminAccess]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -1123,7 +1177,7 @@ function App() {
   }
 
   // Vitrine : bannière, textes, couleur et produits vedettes.
-  async function saveStorefront(draft) {
+  async function saveStorefront(draft, successMessage = 'Vitrine publiée. Vos clients voient maintenant la nouvelle version.') {
     if (!supabase || profile?.type !== 'vendeur' || !profile.shopId) return false;
     try {
       let coverUrl = draft.coverUrl || '';
@@ -1147,11 +1201,26 @@ function App() {
       }
       setProfile(current => current ? { ...current, shopStorefront: storefront } : current);
       setDatabaseShops(current => current.map(shop => shop.id === profile.shopId ? { ...shop, storefront } : shop));
-      setNotice('Vitrine publiée. Vos clients voient maintenant la nouvelle version.');
+      setNotice(successMessage);
       return true;
     } catch (error) {
       console.error('Impossible de publier la vitrine.', error);
       setNotice(error?.message?.includes('Payload too large') ? 'La photo de bannière est trop lourde.' : 'La vitrine n’a pas pu être publiée. Réessayez.');
+      return false;
+    }
+  }
+
+  // Photo de couverture du vendeur (comme sur Facebook) : elle sert de fond à la bannière de la vitrine.
+  async function saveShopCover(file) {
+    if (profile?.type !== 'vendeur') return false;
+    const base = normalizeStorefront(profile.shopStorefront);
+    if (!file) return saveStorefront({ ...base, coverUrl: '' }, 'Photo de couverture retirée.');
+    if (!file.type.startsWith('image/')) { setNotice('Choisissez une photo (JPEG ou PNG).'); return false; }
+    try {
+      const coverFile = await compressImage(file, 1920, 0.85);
+      return saveStorefront({ ...base, coverPosition: 50, coverFile }, 'Photo de couverture mise à jour.');
+    } catch {
+      setNotice('Cette photo n’a pas pu être lue.');
       return false;
     }
   }
@@ -2133,6 +2202,7 @@ function App() {
     if (route.page === 'notifications') return <NotificationsPage />;
     if (route.page === 'messages') return <MessagesPage />;
     if (route.page === 'boutique') return <StorefrontPage />;
+    if (route.page === 'admin') return <AdminPage />;
     if (['categorie', 'catalogue', 'recherche'].includes(route.page)) return <ListingPage />;
     return <HomePage />;
   }
@@ -2154,10 +2224,21 @@ function App() {
     { href: '#/enregistres', label: 'Favoris', active: route.page === 'enregistres' },
     { href: '#/messages', label: 'Messages', active: route.page === 'messages', count: unreadMessageCount }
   ];
-  const showSearch = !['compte', 'messages'].includes(route.page);
+  const showSearch = !['compte', 'messages', 'admin'].includes(route.page);
+  const brandName = appSettings.branding.appName?.trim() || 'SokoTN';
+  const brandLogo = appSettings.branding.logoUrl || logo;
+  const announcement = appSettings.announcement;
+  const support = appSettings.support;
+  const isAdminPage = route.page === 'admin';
 
   const appContext = {
     accountMode,
+    adminAccess,
+    adminLoading,
+    appSettings,
+    refreshAdminAccess,
+    setAdminAccess,
+    setAppSettings,
     accountReturns,
     accountSubmitting,
     accountType,
@@ -2188,6 +2269,7 @@ function App() {
     conversationContacts,
     askAssistant,
     saveStorefront,
+    saveShopCover,
     setStorefrontEditing,
     storefrontEditing,
     listCustomers,
@@ -2390,13 +2472,36 @@ function App() {
     useDeviceLocation
   };
 
+  // Compte bloqué par l'administration.
+  if (profile?.blockedAt && !adminAccess) {
+    return <AppContext.Provider value={appContext}><main className="maintenance-screen blocked-screen" role="alert">
+      <img src={brandLogo} alt={brandName} />
+      <h1>Compte suspendu</h1>
+      <p>Votre compte a été suspendu par l’équipe {brandName}.{profile.blockedReason ? ` Motif : ${profile.blockedReason}.` : ''} Pour toute question, contactez-nous{support.email ? ` à ${support.email}` : ''}{support.whatsapp ? ` ou sur WhatsApp au ${support.whatsapp}` : ''}.</p>
+      <button className="button button-outline" type="button" onClick={signOutAccount}>Se déconnecter</button>
+    </main></AppContext.Provider>;
+  }
+
+  // Mode maintenance : seule l'équipe d'administration (et la page de connexion) reste accessible.
+  if (appSettings.maintenance.enabled && !adminAccess && !adminLoading && route.page !== 'compte') {
+    return <AppContext.Provider value={appContext}><main className="maintenance-screen" role="status">
+      <img src={brandLogo} alt={brandName} />
+      <h1>Maintenance en cours</h1>
+      <p>{appSettings.maintenance.message || `${brandName} revient très vite.`}</p>
+      {!profile && <a className="text-link" href="#/compte">Accès équipe</a>}
+    </main></AppContext.Provider>;
+  }
+
   return <AppContext.Provider value={appContext}><>
     <a className="skip-link" href="#main-content">Aller au contenu</a>
+    {!isAuthenticationPage && announcement.enabled && announcement.text && (announcement.link
+      ? <a className="app-announcement" href={announcement.link} {...(/^https?:/.test(announcement.link) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{announcement.text}</a>
+      : <div className="app-announcement" role="note">{announcement.text}</div>)}
     {!isAuthenticationPage && <header className="app-header">
       <div className={`header-main page-container${showSearch ? '' : ' no-search'}`}>
         <div className="header-brand">
           <button className="icon-button header-menu" type="button" aria-label="Ouvrir le menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><FontAwesomeIcon icon={faBars} /></button>
-          <a className="brand" href="#/" aria-label="SokoTN, accueil"><img src={logo} alt="SokoTN" /></a>
+          <a className="brand" href="#/" aria-label={`${brandName}, accueil`}><img src={brandLogo} alt={brandName} /></a>
         </div>
         {showSearch && <div className="header-search">{<SearchBox />}</div>}
         <div className="header-actions">
@@ -2413,6 +2518,7 @@ function App() {
         <div className="page-container header-nav-inner">
           <button className="header-nav-categories" type="button" onClick={() => setMenuOpen(true)}><FontAwesomeIcon icon={faBars} /> Toutes les catégories</button>
           {desktopLinks.map(link => <a key={link.href} className={link.active ? 'is-active' : ''} href={link.href}>{link.label}{link.count > 0 && <b className="count-pill">{link.count}</b>}</a>)}
+          {adminAccess && <a className={`header-nav-admin${isAdminPage ? ' is-active' : ''}`} href="#/admin"><FontAwesomeIcon icon={faShieldHalved} /> Administration</a>}
           {profile?.type === 'vendeur'
             ? <button className="header-nav-cta" type="button" onClick={() => { setSellerView('overview'); setAccountView('seller'); navigate('#/compte'); }}><FontAwesomeIcon icon={faStore} /> Espace vendeur</button>
             : !profile && <button className="header-nav-cta" type="button" onClick={() => { resetAuthForm({ mode: 'register', type: 'vendeur' }); navigate('#/compte'); }}><FontAwesomeIcon icon={faStore} /> Vendre sur SokoTN</button>}
@@ -2422,18 +2528,18 @@ function App() {
 
     {!isAuthenticationPage && <CategoryDrawer />}
     <main id="main-content" className={isAuthenticationPage ? 'auth-main' : 'app-main'}><Suspense fallback={<PageLoader />}>{MainContent()}</Suspense></main>
-    {!isAuthenticationPage && <footer className="site-footer">
+    {!isAuthenticationPage && !isAdminPage && <footer className="site-footer">
       <div className="page-container footer-grid">
-        <div className="footer-brand"><img src={logo} alt="SokoTN" /><p>Le marché en ligne des boutiques de Goma. Achetez local, faites-vous livrer, payez à la réception.</p></div>
+        <div className="footer-brand"><img src={brandLogo} alt={brandName} /><p>{appSettings.branding.tagline ? `${appSettings.branding.tagline}. ` : ''}Achetez local, faites-vous livrer, payez à la réception.</p></div>
         <nav aria-label="Acheter"><strong>Acheter</strong><a href="#/catalogue">Catalogue</a><a href="#/boutiques">Boutiques</a><a href="#/enregistres">Favoris</a><a href="#/panier">Panier</a></nav>
         <nav aria-label="Vendre"><strong>Vendre</strong><a href="#/compte" onClick={() => { if (!profile) resetAuthForm({ mode: 'register', type: 'vendeur' }); }}>Ouvrir une boutique</a><a href="#/compte">Espace vendeur</a><a href="#/messages">Messagerie</a></nav>
-        <address><strong>Nous trouver</strong><span>Mabanga Nord, Osso 2, n° 226</span><span>Rue Maman Gouverneur</span><span>Goma, RDC</span></address>
+        <address><strong>Nous trouver</strong><span>Mabanga Nord, Osso 2, n° 226</span><span>Rue Maman Gouverneur</span><span>Goma, RDC</span>{support.email && <a href={`mailto:${support.email}`}>{support.email}</a>}{support.phone && <a href={`tel:${support.phone.replace(/\s+/g, '')}`}>{support.phone}</a>}{support.whatsapp && <a href={`https://wa.me/${support.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp : {support.whatsapp}</a>}</address>
       </div>
-      <div className="page-container footer-bottom"><span>© {new Date().getFullYear()} SokoTN. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
+      <div className="page-container footer-bottom"><span>© {new Date().getFullYear()} {brandName}. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
     </footer>}
     {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className={`mobile-nav-icon${item.id === 'compte' && avatarImage && !profileAvatarFailed ? ' has-avatar' : ''}`}>{item.id === 'compte' && avatarImage && !profileAvatarFailed ? <img className="mobile-nav-avatar" src={avatarImage} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {<SelectedProductDialog />}
-    {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier'].includes(route.page) && <BuyerAssistant />}
+    {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier', 'admin'].includes(route.page) && <BuyerAssistant />}
     {storyComposerOpen && profile?.type === 'vendeur' && <Suspense fallback={null}><StoryComposer
       products={databaseProducts.filter(item => item.shopId === profile.shopId)}
       busy={storyPublishing}

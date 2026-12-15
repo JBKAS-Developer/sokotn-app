@@ -1,5 +1,6 @@
 // Généré à partir de main.jsx : AccountPage, OrderHistory.
-import { faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
+import { useState } from 'react';
+import { faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faShieldHalved, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { disablePush, enablePush, getPushState, isPushSupported } from '../lib/push.js';
 import { supabase } from '../lib/supabase.js';
 import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, formatDeliveryZones, imageSource, money, normalizeDrcPhone, parseDeliveryZones, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
@@ -13,7 +14,7 @@ import { useApp } from '../app/AppContext.js';
 import { SavedPage } from './SavedPage.jsx';
 
 export function AccountPage() {
-  const { setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
+  const { adminAccess, saveShopCover, setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
   const isSeller = profile?.type === 'vendeur';
   const sellerProducts = isSeller ? databaseProducts.filter(item => item.shopId === profile.shopId) : [];
   const ownStoryGroup = isSeller
@@ -209,6 +210,11 @@ export function AccountPage() {
           </div>
           <button className="button button-outline" type="button" onClick={() => openProfileEditor('home')}><FontAwesomeIcon icon={faPen} /> Modifier le profil</button>
         </section>
+        {adminAccess && <section className="card seller-teaser admin-teaser">
+          <span className="seller-teaser-logo"><FontAwesomeIcon icon={faShieldHalved} /></span>
+          <div><p className="eyebrow">Équipe SokoTN</p><h2>Administration</h2><p>{adminAccess.roleLabel} · gérez l’application selon vos permissions.</p></div>
+          <div className="button-row"><button className="button button-primary" type="button" onClick={() => navigate('#/admin')}>Ouvrir l’administration<FontAwesomeIcon icon={faArrowRight} /></button></div>
+        </section>}
         {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="inline-alert is-info" role="status"><FontAwesomeIcon icon={faPhone} /><p>Ajoutez votre numéro de téléphone pour faciliter vos livraisons.</p><button className="link-button" type="button" onClick={() => openProfileEditor('home')}>Ajouter</button></div>}
         {isSeller && <section className="card seller-teaser">
           <span className="seller-teaser-logo">{profile.profilePhoto || profile.shopLogo ? <img src={profile.profilePhoto || profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
@@ -264,6 +270,7 @@ export function AccountPage() {
       </div>}
 
       {(accountView === 'profile' || accountView === 'shop') && <form className="card profile-form" onSubmit={submitProfileForm}>
+        {accountView === 'profile' && isSeller && <ProfileCover />}
         {accountView === 'profile' && <div className="profile-photo-row">
           <label className="avatar-picker" aria-label="Changer la photo de profil">
             <span className="avatar avatar-lg">{profilePhotoPreview || ((profile.profilePhoto || profile.shopLogo) && !profileAvatarFailed) ? <img src={profilePhotoPreview || profile.profilePhoto || profile.shopLogo} alt="" /> : initials || <FontAwesomeIcon icon={faUser} />}</span>
@@ -620,4 +627,39 @@ export function OrderHistory({ sellerOnly = false } = {}) {
       </article>;
     }) : <div className="empty-state"><span className="empty-state-icon"><FontAwesomeIcon icon={faClipboardList} /></span><h3>Aucune commande</h3><p>{sellerOnly ? 'Les commandes de votre boutique apparaîtront ici.' : 'Vos commandes apparaîtront ici après votre premier achat.'}</p>{!sellerOnly && <button className="button button-primary" type="button" onClick={() => navigate('#/catalogue')}>Découvrir le catalogue</button>}</div>}
   </section>;
+}
+
+// Photo de couverture du vendeur, affichée derrière la photo de profil (comme sur Facebook ou WhatsApp).
+// Elle sert aussi d'arrière-plan à la bannière de la vitrine.
+function ProfileCover() {
+  const { profile, saveShopCover } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState('');
+  const coverUrl = preview || profile.shopStorefront?.coverUrl || '';
+
+  async function change(file) {
+    if (!file) return;
+    const local = URL.createObjectURL(file);
+    setPreview(local);
+    setBusy(true);
+    const ok = await saveShopCover(file);
+    setBusy(false);
+    setPreview('');
+    URL.revokeObjectURL(local);
+    return ok;
+  }
+
+  async function remove() {
+    setBusy(true);
+    await saveShopCover(null);
+    setBusy(false);
+  }
+
+  return <div className={`profile-cover${coverUrl ? ' has-cover' : ''}`} style={coverUrl ? { backgroundImage: `url("${coverUrl}")`, backgroundPosition: `center ${profile.shopStorefront?.coverPosition ?? 50}%` } : undefined}>
+    {!coverUrl && <span className="profile-cover-empty">Ajoutez une photo de couverture : elle s’affiche en grand en haut de votre vitrine.</span>}
+    <div className="profile-cover-actions">
+      <label className={`button button-white button-sm${busy ? ' is-busy' : ''}`}><FontAwesomeIcon icon={faCamera} /> {busy ? 'Envoi…' : coverUrl ? 'Changer la couverture' : 'Ajouter une couverture'}<input type="file" accept="image/*" disabled={busy} onChange={event => { void change(event.currentTarget.files?.[0]); event.currentTarget.value = ''; }} /></label>
+      {coverUrl && !busy && <button className="button button-white button-sm" type="button" onClick={remove}><FontAwesomeIcon icon={faTrash} /> Retirer</button>}
+    </div>
+  </div>;
 }
