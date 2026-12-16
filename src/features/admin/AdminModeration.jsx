@@ -380,55 +380,107 @@ function OrderModal({ order, can, onClose, onDone }) {
   </>;
 }
 
-/* ---------------------------- Retours ---------------------------- */
-const RETURN_LABELS = { requested: ['En attente', 'status-pending'], approved: ['Accepté', 'status-delivered'], rejected: ['Refusé', 'status-cancelled'], resolved: ['Clôturé', ''] };
+/* ---------------------------- Litiges ---------------------------- */
+const RETURN_LABELS = {
+  requested: ['Attente boutique', 'status-pending'], approved: ['Accepté', 'status-confirmed'], rejected: ['Refusé', 'status-cancelled'],
+  escalated: ['Arbitrage', 'status-shipped'], resolved: ['Résolu', 'status-delivered'], cancelled: ['Retiré', '']
+};
+const RETURN_CATEGORIES = { not_received: 'Non reçu', damaged: 'Abîmé', wrong_item: 'Mauvais produit', not_as_described: 'Différent de l’annonce', missing_item: 'Article manquant', fake: 'Contrefaçon', other: 'Autre' };
+const RETURN_OUTCOMES = { refund: 'Remboursement', exchange: 'Échange', repair: 'Réparation', partial_refund: 'Remboursement partiel' };
+const RETURN_DECISIONS = { refund: 'Remboursement complet', partial_refund: 'Remboursement partiel', exchange: 'Échange du produit', repair: 'Réparation', no_action: 'Aucune compensation (en faveur de la boutique)', withdrawn: 'Retiré par le client' };
+const RESOLVED_BY = { buyer: 'le client', seller: 'la boutique', admin: 'SokoTN' };
 
 function ReturnsSection({ onChange }) {
-  const [status, setStatus] = useState('requested');
+  const [status, setStatus] = useState('escalated');
   const { data, loading, error, reload } = useRpc('admin_list_returns', { p_status: status }, [status]);
   const [selected, setSelected] = useState(null);
   const rows = data || [];
   const columns = [
-    { label: 'Boutique', render: item => <strong className="admin-plain">{item.shop_name}</strong> },
+    { label: 'Litige', className: 'admin-col-text', render: item => <span className="admin-cell-stack"><strong className="admin-plain">{RETURN_CATEGORIES[item.category] || item.category} · {shortId(item.order_id)}</strong><small>{item.reason}</small></span> },
+    { label: 'Boutique', render: item => item.shop_name },
     { label: 'Client', render: item => item.buyer_name },
-    { label: 'Commande', render: item => shortId(item.order_id) },
-    { label: 'Demandé', render: item => formatDate(item.created_at) },
+    { label: 'Montant', render: item => formatFc(item.amount_fc) },
+    { label: 'Mis à jour', render: item => formatDate(item.updated_at || item.created_at) },
     { label: 'Statut', render: item => { const [label, tone] = RETURN_LABELS[item.status] || [item.status, '']; return <Pill tone={tone}>{label}</Pill>; } }
   ];
   return <>
-    <SectionHeader title="Retours et litiges" description="Quand un client et un vendeur ne s’entendent pas, SokoTN tranche ici." />
-    <FilterChips value={status} onChange={setStatus} options={[{ id: 'requested', label: 'En attente' }, { id: 'approved', label: 'Acceptés' }, { id: 'rejected', label: 'Refusés' }, { id: 'resolved', label: 'Clôturés' }, { id: '', label: 'Tous' }]} />
-    <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText="Aucune demande de retour." onRetry={reload} />
-    {rows.length > 0 && <DataTable columns={columns} rows={rows} onOpen={setSelected} />}
+    <SectionHeader title="Litiges et retours" description="Les boutiques répondent d’abord. SokoTN tranche quand le client demande l’arbitrage." />
+    <FilterChips value={status} onChange={setStatus} options={[{ id: 'escalated', label: 'À arbitrer' }, { id: 'open', label: 'En cours' }, { id: 'requested', label: 'Attente boutique' }, { id: 'resolved', label: 'Résolus' }, { id: 'cancelled', label: 'Retirés' }, { id: '', label: 'Tous' }]} />
+    <StateBlock loading={loading && !data} error={error} empty={!loading && !error && !rows.length} emptyText={status === 'escalated' ? 'Aucun litige à arbitrer.' : 'Aucun litige.'} onRetry={reload} />
+    {rows.length > 0 && <DataTable columns={columns} rows={rows} onOpen={setSelected} rowClassName={item => (item.status === 'escalated' ? 'is-new' : '')} />}
     {selected && <ReturnModal item={selected} onClose={() => setSelected(null)} onDone={() => { setSelected(null); void reload(); onChange?.(); }} />}
   </>;
 }
 
+function ReturnThread({ id, refreshKey }) {
+  const { data, loading, error } = useRpc('get_dispute_thread', { p_return_id: id }, [id, refreshKey]);
+  if (loading && !data) return <p className="muted-text">Chargement de la discussion…</p>;
+  if (error) return <p className="inline-alert">{error}</p>;
+  if (!data?.length) return <p className="muted-text">Aucun message.</p>;
+  return <ol className="admin-thread">{data.map(message => <li key={message.id} className={`is-${message.author_role}`}>
+    <header><strong>{message.author_role === 'seller' ? `Boutique · ${message.author_name}` : message.author_role === 'buyer' ? `Client · ${message.author_name}` : 'SokoTN'}</strong><time>{formatDateTime(message.created_at)}</time></header>
+    <p>{message.body}</p>
+    {message.photo_urls?.length > 0 && <div className="review-photos">{message.photo_urls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Preuve" /></a>)}</div>}
+  </li>)}</ol>;
+}
+
 function ReturnModal({ item, onClose, onDone }) {
-  const [dialog, confirm] = useConfirm();
   const [busy, run] = useAction();
   const [label, tone] = RETURN_LABELS[item.status] || [item.status, ''];
-  async function decide(decision) {
-    const labels = { approved: 'Accepter le retour', rejected: 'Refuser le retour', resolved: 'Clôturer le litige' };
-    const note = await confirm({ title: `${labels[decision]} ?`, message: 'Le client et le vendeur sont notifiés de la décision de SokoTN.', reason: true, reasonLabel: 'Explication (visible par les deux)', confirmLabel: labels[decision], danger: decision === 'rejected' });
-    if (note === null) return;
-    if (await run(() => rpc('admin_resolve_return', { p_return: item.id, p_status: decision, p_note: note }), 'Décision enregistrée.')) onDone();
+  const [decision, setDecision] = useState(item.desired_outcome === 'partial_refund' ? 'partial_refund' : item.desired_outcome || 'refund');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [message, setMessage] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [deciding, setDeciding] = useState(false);
+  const closed = ['resolved', 'cancelled'].includes(item.status);
+
+  async function decide() {
+    const ok = await run(() => rpc('admin_resolve_return', { p_return: item.id, p_decision: decision, p_note: note, p_refund_amount: decision === 'partial_refund' ? Number(amount) : null }), 'Décision envoyée au client et à la boutique.');
+    if (ok) onDone();
   }
-  return <>
-    <Modal title={`Retour · ${item.shop_name}`} subtitle={`Commande ${shortId(item.order_id)} · ${formatDateTime(item.created_at)}`} onClose={onClose}
-      footer={item.status !== 'resolved' ? <>
-        <button className="button button-ghost" type="button" disabled={busy} onClick={() => decide('resolved')}>Clôturer</button>
-        <button className="button button-outline danger-text" type="button" disabled={busy} onClick={() => decide('rejected')}>Refuser</button>
-        <button className="button button-primary" type="button" disabled={busy} onClick={() => decide('approved')}>Accepter</button>
-      </> : null}>
-      <div className="admin-tags"><Pill tone={tone}>{label}</Pill></div>
-      <Facts items={[['Client', item.buyer_name], ['Boutique', item.shop_name], ['Commande', shortId(item.order_id)]]} />
-      <h4>Motif du client</h4>
-      <p className="admin-quote">« {item.reason} »</p>
-      {item.seller_response && <><h4>Réponse de la boutique</h4><p className="admin-reply">{item.seller_response}</p></>}
-    </Modal>
-    {dialog}
-  </>;
+  async function send() {
+    if (await run(() => rpc('post_dispute_message', { p_return_id: item.id, p_body: message, p_photos: [] }), 'Message envoyé.')) { setMessage(''); setRefreshKey(key => key + 1); }
+  }
+
+  return <Modal title={`${RETURN_CATEGORIES[item.category] || 'Litige'} · ${item.shop_name}`} subtitle={`Commande ${shortId(item.order_id)} · ouvert le ${formatDateTime(item.created_at)}`} onClose={onClose}
+    footer={!closed && !deciding ? <button className="button button-primary" type="button" onClick={() => setDeciding(true)}>Trancher le litige</button> : null}>
+    <div className="admin-tags"><Pill tone={tone}>{label}</Pill></div>
+    <Facts items={[
+      ['Client', `${item.buyer_name}${item.buyer_phone ? ` · ${item.buyer_phone}` : ''}`],
+      ['Boutique', item.shop_name],
+      ['Montant concerné', formatFc(item.amount_fc)],
+      ['Paiement', item.payment_method === 'cash' ? 'Espèces à la livraison' : 'Mobile Money'],
+      ['Souhait du client', RETURN_OUTCOMES[item.desired_outcome] || '—'],
+      ['Commande', `${shortId(item.order_id)} · ${ORDER_STATUS[item.order_status] || item.order_status}`],
+      ...(item.resolution ? [['Issue', `${RETURN_DECISIONS[item.resolution] || item.resolution}${Number(item.refund_amount_fc) > 0 ? ` · ${formatFc(item.refund_amount_fc)}` : ''} (par ${RESOLVED_BY[item.resolved_by] || '—'})`]] : [])
+    ]} />
+    <h4>Motif du client</h4>
+    <p className="admin-quote">« {item.reason} »</p>
+    {item.photo_urls?.length > 0 && <div className="review-photos">{item.photo_urls.map(url => <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Preuve du client" /></a>)}</div>}
+    {item.escalation_reason && <><h4>Pourquoi le client demande l’arbitrage</h4><p className="admin-quote">« {item.escalation_reason} »</p></>}
+
+    {deciding && <div className="admin-decision">
+      <h4>Décision de SokoTN</h4>
+      <label>Décision<select value={decision} onChange={event => setDecision(event.target.value)}>
+        {['refund', 'partial_refund', 'exchange', 'repair', 'no_action'].map(id => <option key={id} value={id}>{RETURN_DECISIONS[id]}</option>)}
+      </select></label>
+      {decision === 'partial_refund' && <label>Montant remboursé (FC, au plus {formatFc(item.amount_fc)})<input type="number" min="1" max={Number(item.amount_fc)} value={amount} onChange={event => setAmount(event.target.value)} /></label>}
+      <label>Explication (visible par le client et la boutique)<textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} /></label>
+      {['refund', 'partial_refund'].includes(decision) && <p className="admin-hint">Le montant est déduit du solde de la boutique. Le remboursement au client reste à effectuer manuellement tant que le paiement en ligne n’est pas branché.</p>}
+      <div className="button-row">
+        <button className="button button-primary" type="button" disabled={busy || note.trim().length < 5 || (decision === 'partial_refund' && !(Number(amount) > 0))} onClick={decide}>Envoyer la décision</button>
+        <button className="button button-ghost" type="button" onClick={() => setDeciding(false)}>Annuler</button>
+      </div>
+    </div>}
+
+    <h4>Discussion</h4>
+    <ReturnThread id={item.id} refreshKey={refreshKey} />
+    <div className="admin-compose">
+      <textarea rows={2} maxLength={2000} value={message} onChange={event => setMessage(event.target.value)} placeholder="Poser une question au client et à la boutique…" aria-label="Message" />
+      <button className="button button-outline" type="button" disabled={busy || !message.trim()} onClick={send}>Envoyer</button>
+    </div>
+  </Modal>;
 }
 
 /* ---------------------------- Retraits ---------------------------- */

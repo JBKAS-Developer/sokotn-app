@@ -435,3 +435,11 @@ body.admin-modal-open { overflow: hidden; }
 .admin-kyc-checklist { padding: 12px 14px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a; }
 .admin-kyc-checklist h4 { margin: 0 0 6px; }
 .admin-kyc-checklist ul { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.admin-cell-stack { display: grid; min-width: 0; }
+.admin-cell-stack small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.admin-decision { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--brand); border-radius: 12px; }
+.admin-decision h4 { margin: 0; }
+.admin-decision label { display: grid; gap: 6px; font-weight: 600; }
+.admin-compose { display: grid; gap: 8px; }
+.admin-compose .button { justify-self: end; }
+.admin-thread li.is-seller { justify-self: end; }

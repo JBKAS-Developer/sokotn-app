@@ -71,44 +71,6 @@ export function CouponWallet({ coupons }) {
   return <section className="account-tool-card"><header><div><p className="eyebrow">Offres boutiques</p><h2>Codes de réduction</h2></div></header>{liveCoupons.length ? <div className="coupon-wallet-grid">{liveCoupons.map(coupon => <article key={coupon.id}><span>{coupon.discount_type === 'percent' ? `${coupon.discount_value}%` : `${Number(coupon.discount_value).toLocaleString('fr-FR')} FC`} de réduction</span><strong>{coupon.code}</strong><small>{coupon.shops?.name || 'Boutique locale'}{Number(coupon.minimum_subtotal_fc) ? ` · dès ${Number(coupon.minimum_subtotal_fc).toLocaleString('fr-FR')} FC` : ''}</small>{coupon.expires_at && <small>Valable jusqu’au {new Date(coupon.expires_at).toLocaleDateString('fr-FR')}</small>}</article>)}</div> : <p className="page-intro">Aucun code actif pour le moment. Les offres des boutiques apparaîtront ici.</p>}</section>;
 }
 
-export function ReturnCenter({ supabase, profile, orders, requests, onChange, onNotice }) {
-  const [orderId, setOrderId] = useState('');
-  const [reason, setReason] = useState('');
-  const [responses, setResponses] = useState({});
-  const [busyId, setBusyId] = useState('');
-  const eligible = orders.filter(order => order.status === 'delivered' && !requests.some(item => item.order_id === order.id));
-  async function requestReturn(event) {
-    event.preventDefault();
-    setBusyId(orderId);
-    try {
-      const { error } = await supabase.rpc('request_order_return', { p_order_id: orderId, p_reason: reason });
-      if (error) throw error;
-      const { data, error: readError } = await supabase.from('order_returns').select('*, orders!order_returns_order_id_fkey(id, created_at)').eq('buyer_id', profile.id).order('created_at', { ascending: false });
-      if (readError) throw readError;
-      onChange(data || []);
-      setReason(''); setOrderId('');
-      onNotice('Votre demande a été transmise aux boutiques concernées.');
-    } catch (error) { onNotice(error.message || 'Impossible de transmettre la demande.'); }
-    finally { setBusyId(''); }
-  }
-  async function respond(item, status) {
-    setBusyId(item.id);
-    try {
-      const { error } = await supabase.rpc('respond_to_order_return', { p_return_id: item.id, p_status: status, p_response: responses[item.id] || '' });
-      if (error) throw error;
-      onChange(current => current.map(row => row.id === item.id ? { ...row, status, seller_response: responses[item.id] || '' } : row));
-      onNotice('Réponse enregistrée.');
-    } catch (error) { onNotice(error.message || 'Impossible de mettre à jour cette demande.'); }
-    finally { setBusyId(''); }
-  }
-  const sellerMode = profile.type === 'vendeur';
-  return <section className="account-tool-card"><header><div><p className="eyebrow">Après-vente</p><h2>{sellerMode ? 'Retours et litiges' : 'Mes demandes de retour'}</h2></div></header>
-    {!sellerMode && (eligible.length ? <form className="account-tool-form" onSubmit={requestReturn}><label>Commande livrée<select required value={orderId} onChange={event => setOrderId(event.target.value)}><option value="">Choisir une commande</option>{eligible.map(order => <option value={order.id} key={order.id}>{new Date(order.created_at).toLocaleDateString('fr-FR')} · {Number(order.total_fc).toLocaleString('fr-FR')} FC</option>)}</select></label><label>Motif de la demande<textarea minLength="10" maxLength="2000" required value={reason} onChange={event => setReason(event.target.value)} placeholder="Décrivez le problème rencontré…" /></label><button className="button button-outline" type="submit" disabled={Boolean(busyId)}>{busyId ? 'Envoi…' : 'Demander un retour'}</button></form> : <p className="page-intro">Les demandes peuvent être envoyées après la livraison d’une commande.</p>)}
-    {requests.length ? <div className="return-request-list">{requests.map(item => <article key={item.id}><div><strong>Commande · {item.orders?.id?.slice(-8) || item.order_id.slice(-8)}</strong><span>{item.reason}</span><small>Statut : {({ requested: 'À traiter', approved: 'Acceptée', rejected: 'Refusée', resolved: 'Clôturée' })[item.status] || item.status}</small>{item.seller_response && <p>Réponse : {item.seller_response}</p>}</div>{sellerMode && item.status === 'requested' && <div className="return-response-controls"><label>Réponse<textarea maxLength="2000" value={responses[item.id] || ''} onChange={event => setResponses(current => ({ ...current, [item.id]: event.target.value }))} /></label><button className="button button-outline" type="button" disabled={Boolean(busyId)} onClick={() => respond(item, 'approved')}>Accepter</button><button className="text-link danger-text" type="button" disabled={Boolean(busyId)} onClick={() => respond(item, 'rejected')}>Refuser</button></div>}{sellerMode && item.status === 'approved' && <button className="button button-outline" type="button" disabled={Boolean(busyId)} onClick={() => respond(item, 'resolved')}>Clôturer la demande</button>}</article>)}</div> : sellerMode ? <p className="page-intro">Aucune demande à traiter.</p> : !eligible.length ? null : null}
-    <p className="tool-note">Les remboursements financiers restent gérés manuellement tant que le paiement en ligne n’est pas intégré.</p>
-  </section>;
-}
-
 export function SellerCouponManager({ supabase, shopId, onNotice }) {
   const [coupons, setCoupons] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -138,6 +100,9 @@ export function SellerCouponManager({ supabase, shopId, onNotice }) {
 export function SellerPayoutCenter({ supabase, requests, onChange, onNotice }) {
   const [draft, setDraft] = useState({ amount: '', operator: 'airtel', phone: '' });
   const [busy, setBusy] = useState(false);
+  const [balance, setBalance] = useState(null);
+  useEffect(() => { supabase?.rpc('seller_balance').then(({ data, error }) => { if (!error) setBalance(data); }); }, [supabase, requests.length]);
+  const fc = value => `${Number(value || 0).toLocaleString('fr-FR')} FC`;
   async function request(event) {
     event.preventDefault(); setBusy(true);
     try {
@@ -150,5 +115,5 @@ export function SellerPayoutCenter({ supabase, requests, onChange, onNotice }) {
     } catch (error) { onNotice(error.message || 'Impossible d’envoyer la demande de retrait.'); }
     finally { setBusy(false); }
   }
-  return <section className="account-tool-card"><header><div><p className="eyebrow">Portefeuille vendeur</p><h2>Demander un retrait</h2></div></header><p className="tool-note">Le solde est calculé à partir des commandes marquées payées, moins les retraits déjà demandés. Cette demande ne déclenche pas encore de transfert automatique.</p><form className="account-tool-form" onSubmit={request}><div className="profile-form-grid"><label>Montant à retirer (FC)<input required type="number" min="1" step="1" value={draft.amount} onChange={event => setDraft(current => ({ ...current, amount: event.target.value }))} /></label><label>Opérateur<select value={draft.operator} onChange={event => setDraft(current => ({ ...current, operator: event.target.value }))}><option value="airtel">Airtel Money</option><option value="orange">Orange Money</option><option value="mpesa">M-Pesa</option><option value="africell">Afrimoney</option></select></label><label>Numéro de réception<input required type="tel" value={draft.phone} onChange={event => setDraft(current => ({ ...current, phone: event.target.value }))} /></label></div><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</button></form><div className="payout-request-list">{requests.map(row => <article key={row.id}><span>{Number(row.amount_fc).toLocaleString('fr-FR')} FC · {row.operator.toUpperCase()} · {row.phone}</span><strong>{({ requested: 'En attente', processing: 'En cours', paid: 'Payé', rejected: 'Refusé' })[row.status] || row.status}</strong></article>)}</div></section>;
+  return <section className="account-tool-card"><header><div><p className="eyebrow">Portefeuille vendeur</p><h2>Demander un retrait</h2></div></header>{balance && <dl className="payout-balance"><div className="is-main"><dt>Disponible au retrait</dt><dd>{fc(balance.available)}</dd></div><div><dt>Ventes payées</dt><dd>{fc(balance.paidSales)}</dd></div>{Number(balance.held) > 0 && <div className="is-warning"><dt>Bloqué par un litige en cours</dt><dd>{fc(balance.held)}</dd></div>}{Number(balance.refunded) > 0 && <div><dt>Remboursé aux clients</dt><dd>− {fc(balance.refunded)}</dd></div>}<div><dt>Retraits déjà demandés</dt><dd>− {fc(balance.payouts)}</dd></div></dl>}<p className="tool-note">L’argent d’une commande en litige reste bloqué jusqu’à la décision. Cette demande ne déclenche pas encore de transfert automatique.</p><form className="account-tool-form" onSubmit={request}><div className="profile-form-grid"><label>Montant à retirer (FC)<input required type="number" min="1" step="1" value={draft.amount} onChange={event => setDraft(current => ({ ...current, amount: event.target.value }))} /></label><label>Opérateur<select value={draft.operator} onChange={event => setDraft(current => ({ ...current, operator: event.target.value }))}><option value="airtel">Airtel Money</option><option value="orange">Orange Money</option><option value="mpesa">M-Pesa</option><option value="africell">Afrimoney</option></select></label><label>Numéro de réception<input required type="tel" value={draft.phone} onChange={event => setDraft(current => ({ ...current, phone: event.target.value }))} /></label></div><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la demande'}</button></form><div className="payout-request-list">{requests.map(row => <article key={row.id}><span>{Number(row.amount_fc).toLocaleString('fr-FR')} FC · {row.operator.toUpperCase()} · {row.phone}</span><strong>{({ requested: 'En attente', processing: 'En cours', paid: 'Payé', rejected: 'Refusé' })[row.status] || row.status}</strong></article>)}</div></section>;
 }

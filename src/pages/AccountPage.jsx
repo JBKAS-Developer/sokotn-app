@@ -10,13 +10,15 @@ import { CURRENCY_MODES, DEFAULT_RATE } from '../lib/currency.js';
 import { CATEGORIES } from '../../data.js';
 import KycUploads from '../components/auth/KycUploads.jsx';
 import SellerReviews from '../features/reviews/SellerReviews.jsx';
-import { AddressBook, CouponWallet, ReturnCenter, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
+import SellerDashboard, { useSellerDashboard } from '../features/seller/SellerDashboard.jsx';
+import DisputeCenter from '../features/disputes/DisputeCenter.jsx';
+import { AddressBook, CouponWallet, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
 import logo from '../assets/sokotn-logo.png';
 import { useApp } from '../app/AppContext.js';
 import { SavedPage } from './SavedPage.jsx';
 
 export function AccountPage() {
-  const { adminAccess, saveShopCover, setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
+  const { route, adminAccess, saveShopCover, setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
   const isSeller = profile?.type === 'vendeur';
   const sellerProducts = isSeller ? databaseProducts.filter(item => item.shopId === profile.shopId) : [];
   const ownStoryGroup = isSeller
@@ -31,10 +33,13 @@ export function AccountPage() {
   const pendingSellerOrders = sellerOrders.filter(order => ['pending', 'confirmed', 'preparing'].includes(order.status));
   const lowStockProducts = sellerProducts.filter(item => item.stock != null && Number(item.stock) < 5);
   const pendingReturns = accountReturns.filter(item => item.status === 'requested');
+  const [dashboardDays, setDashboardDays] = useState(30);
+  const dashboard = useSellerDashboard(isSeller && sellerView === 'overview' && accountView === 'seller' ? dashboardDays : null);
+  const lateOrders = dashboard.data?.late || [];
   const viewTitles = {
     orders: 'Mes commandes',
     favorites: 'Mes favoris',
-    returns: 'Retours & réclamations',
+    returns: 'Litiges et retours',
     coupons: 'Codes de réduction',
     profile: 'Informations personnelles',
     shop: 'Boutique & livraison',
@@ -50,7 +55,7 @@ export function AccountPage() {
     { id: 'orders', label: 'Commandes', icon: faClipboardList, count: pendingSellerOrders.length || null },
     { id: 'stories', label: 'Stories', icon: faCamera },
     { id: 'coupons', label: 'Promotions', icon: faPercent },
-    { id: 'returns', label: 'Retours', icon: faRotateLeft, count: pendingReturns.length || null },
+    { id: 'returns', label: 'Litiges', icon: faRotateLeft, count: pendingReturns.length || null },
     { id: 'reviews', label: 'Avis clients', icon: faStarHalfStroke },
     { id: 'finance', label: 'Retraits', icon: faWallet },
     { id: 'kyc', label: 'Certification', icon: faIdCard },
@@ -185,6 +190,15 @@ export function AccountPage() {
     setSellerView(view);
     setAccountView('seller');
   };
+  useEffect(() => {
+    if (route?.page !== 'compte' || !profile) return;
+    if (route.id === 'retours') {
+      if (isSeller) { setSellerView('returns'); setAccountView('seller'); } else setAccountView('returns');
+    } else if (route.id === 'commandes') {
+      if (isSeller) { setSellerView('orders'); setAccountView('seller'); } else setAccountView('orders');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.page, route?.id, profile?.id]);
   const initials = profile?.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('fr');
   const certificationLabel = certification === 'certified' ? 'Boutique certifiée' : certification === 'review' ? 'Certification en cours d’examen' : certification === 'rejected' ? 'Certification à corriger' : 'Boutique non certifiée';
 
@@ -359,19 +373,15 @@ export function AccountPage() {
         <section className="seller-content">
           {sellerView === 'overview' && <>
             <div className="seller-content-head"><div><p className="eyebrow">Tableau de bord</p><h1>Bonjour, {profile.name?.split(/\s+/)[0]}</h1></div><div className="button-row"><button className="button button-primary" type="button" onClick={() => openSellerView('products')}><FontAwesomeIcon icon={faPlus} /> Ajouter un produit</button><button className="button button-outline" type="button" onClick={() => setStoryComposerOpen(true)}><FontAwesomeIcon icon={faCamera} /> Story</button></div></div>
-            <div className="kpi-grid">
-              <div className="kpi-card"><span>Produits en ligne</span><strong>{sellerProducts.length}</strong><small>{sellerProducts.reduce((sum, item) => sum + Number(item.stock || 0), 0)} unités en stock</small></div>
-              <div className="kpi-card"><span>Commandes à traiter</span><strong>{pendingSellerOrders.length}</strong><small>{sellerOrders.length} au total</small></div>
-              <div className="kpi-card"><span>Chiffre d’affaires livré</span><strong>{money(sellerRevenue)}</strong><small>{sellerOrders.filter(order => order.status === 'delivered').length} commande(s) livrée(s)</small></div>
-              <div className="kpi-card"><span>Vues</span><strong>{sellerProducts.reduce((sum, item) => sum + Number(item.views || 0), 0)}</strong><small>{stories.filter(story => story.shopId === profile.shopId).reduce((sum, story) => sum + Number(story.views || 0), 0)} vues de stories</small></div>
-            </div>
+            <SellerDashboard days={dashboardDays} onDaysChange={setDashboardDays} dashboard={dashboard} openSellerView={openSellerView} />
             <div className="seller-overview-grid">
               <section className="card">
                 <h2>À faire</h2>
                 <div className="list-group">
                   <button className="list-row" type="button" onClick={() => openSellerView('orders')}><FontAwesomeIcon className="list-row-icon" icon={faClipboardList} /><span><strong>{pendingSellerOrders.length ? `${pendingSellerOrders.length} commande(s) à traiter` : 'Aucune commande en attente'}</strong><small>Confirmer, préparer et expédier</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
+                  {lateOrders.length > 0 && <button className="list-row is-urgent" type="button" onClick={() => openSellerView('orders')}><FontAwesomeIcon className="list-row-icon" icon={faTriangleExclamation} /><span><strong>{lateOrders.length} commande(s) en retard</strong><small>Le client attend : mettez à jour le statut</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
                   <button className="list-row" type="button" onClick={() => openSellerView('inventory')}><FontAwesomeIcon className="list-row-icon" icon={faBoxOpen} /><span><strong>{lowStockProducts.length ? `${lowStockProducts.length} produit(s) en stock faible` : 'Stock suffisant'}</strong><small>Moins de 5 unités disponibles</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
-                  {pendingReturns.length > 0 && <button className="list-row" type="button" onClick={() => openSellerView('returns')}><FontAwesomeIcon className="list-row-icon" icon={faRotateLeft} /><span><strong>{pendingReturns.length} demande(s) de retour</strong><small>Répondre aux clients</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
+                  {pendingReturns.length > 0 && <button className="list-row" type="button" onClick={() => openSellerView('returns')}><FontAwesomeIcon className="list-row-icon" icon={faRotateLeft} /><span><strong>{pendingReturns.length} litige(s) à traiter</strong><small>Répondez sous 48 h, sinon le client peut saisir SokoTN</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
                   {certification !== 'certified' && <button className="list-row" type="button" onClick={() => openSellerView('kyc')}><FontAwesomeIcon className="list-row-icon" icon={faIdCard} /><span><strong>{certification === 'review' ? 'Certification en cours d’examen' : 'Faire certifier ma boutique'}</strong><small>Le badge « Certifiée » rassure les clients</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
                   {!(profile.profilePhoto || profile.shopLogo) && <button className="list-row" type="button" onClick={() => openProfileEditor('seller')}><FontAwesomeIcon className="list-row-icon" icon={faCamera} /><span><strong>Ajouter une photo de profil</strong><small>Elle s’affiche sur votre vitrine, vos produits et vos stories</small></span><FontAwesomeIcon icon={faChevronRight} /></button>}
                   <button className="list-row" type="button" onClick={() => { setStorefrontEditing(true); openStore(profile.shopId); }}><FontAwesomeIcon className="list-row-icon" icon={faStore} /><span><strong>Personnaliser ma vitrine</strong><small>Bannière, accroche, couleur et produits vedettes, en quelques clics</small></span><FontAwesomeIcon icon={faChevronRight} /></button>
@@ -459,13 +469,13 @@ export function AccountPage() {
           {sellerView === 'reviews' && <SellerReviews onNotice={setNotice} />}
           {sellerView === 'finance' && <SellerPayoutCenter supabase={supabase} requests={sellerPayoutRequests} onChange={setSellerPayoutRequests} onNotice={setNotice} />}
           {sellerView === 'coupons' && <SellerCouponManager supabase={supabase} shopId={profile.shopId} onNotice={setNotice} />}
-          {sellerView === 'returns' && <ReturnCenter supabase={supabase} profile={profile} orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
+          {sellerView === 'returns' && <DisputeCenter mode="seller" orders={sellerOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
         </section>
       </div>}
 
       {accountView === 'orders' && <OrderHistory />}
       {accountView === 'favorites' && <SavedPage embedded={true} />}
-      {accountView === 'returns' && <ReturnCenter supabase={supabase} profile={profile} orders={isSeller ? sellerOrders : databaseOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
+      {accountView === 'returns' && <DisputeCenter mode="buyer" orders={databaseOrders} requests={accountReturns} onChange={setAccountReturns} onNotice={setNotice} />}
       {accountView === 'addresses' && <AddressBook supabase={supabase} userId={profile.id} addresses={databaseAddresses} onChange={setDatabaseAddresses} onNotice={setNotice} />}
       {accountView === 'wallets' && <SavedMobileWallets supabase={supabase} userId={profile.id} wallets={savedMobileWallets} onChange={setSavedMobileWallets} onNotice={setNotice} />}
       {accountView === 'coupons' && <CouponWallet coupons={activeCoupons} />}
@@ -732,6 +742,7 @@ export function OrderHistory({ sellerOnly = false } = {}) {
           {canAct && order.status === 'shipped' && panel?.id !== order.id && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => { setCode(''); setPanel({ id: order.id, type: 'deliver' }); }}><FontAwesomeIcon icon={faCheck} /> Confirmer la livraison</button>}
           {isSellerView && !sellerOwnsEveryItem && !['delivered', 'cancelled'].includes(order.status) && <small className="muted-text">Cette commande contient des articles d’autres boutiques : son statut ne peut pas être modifié ici.</small>}
           {!isSellerView && order.status === 'shipped' && <button className="button button-primary button-sm" type="button" disabled={isBusy} onClick={() => buyerConfirm(order)}><FontAwesomeIcon icon={faCheck} /> J’ai reçu ma commande</button>}
+          {!isSellerView && (order.status === 'shipped' || (order.status === 'delivered' && Date.now() - new Date(order.delivered_at || order.updated_at || order.created_at).getTime() < 7 * 864e5)) && <button className="text-link" type="button" onClick={() => { sessionStorage.setItem('sokotn.disputeOrder', order.id); navigate('#/compte/retours'); }}><FontAwesomeIcon icon={faTriangleExclamation} /> Signaler un problème</button>}
           {reviewable.map(product => <button className="button button-outline button-sm" type="button" key={product.id} onClick={() => openProduct(product)}><FontAwesomeIcon icon={faStarHalfStroke} /> Noter « {product.name} »</button>)}
         </footer>
       </article>;
