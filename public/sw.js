@@ -1,6 +1,25 @@
-/* SokoTN — service worker des notifications push. */
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+/* SokoTN — service worker : application installable, page hors connexion et notifications push. */
+const OFFLINE_CACHE = 'sokotn-offline-v1';
+const OFFLINE_FILES = ['/offline.html', '/sokotn-icon-192.png'];
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(OFFLINE_CACHE).then(cache => cache.addAll(OFFLINE_FILES)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith('sokotn-') && name !== OFFLINE_CACHE).map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+// Le site est toujours chargé depuis Internet (jamais de vieille version en cache) ;
+// sans connexion, on affiche une page claire au lieu de l'erreur du navigateur.
+self.addEventListener('fetch', event => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match('/offline.html')) || Response.error()));
+});
 
 self.addEventListener('push', event => {
   let data = {};
@@ -12,8 +31,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'SokoTN';
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
-    icon: '/sokotn.svg',
-    badge: '/sokotn.svg',
+    icon: '/sokotn-icon-192.png',
+    badge: '/sokotn-icon-192.png',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
     data: { url: data.url || '/' }

@@ -843,3 +843,28 @@ button.payment-option { width: 100%; font: inherit; color: inherit; text-align: 
   .notif-detail footer .button { width: 100%; justify-content: center; }
 }
 .notif-page > .notification-back { justify-self: start; margin-bottom: 0; }
+
+/* Installer l'application */
+.install-banner { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 12px 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(135deg, var(--brand-soft), var(--surface) 70%); }
+.install-banner img { flex: none; width: 44px; height: 44px; border-radius: 12px; box-shadow: 0 6px 14px rgb(220 38 38 / 25%); }
+.install-banner > div { display: grid; flex: 1; min-width: 0; }
+.install-banner strong { font-size: 14.5px; }
+.install-banner small { color: var(--muted); font-size: 12.5px; }
+.install-banner .button { flex: none; }
+.install-banner-close { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--subtle); cursor: pointer; }
+.install-banner-close:hover { background: var(--surface-2); color: var(--ink); }
+.footer-install { margin-top: 12px; }
+.install-card .button { justify-self: start; margin-top: 10px; }
+.install-guide-backdrop { position: fixed; z-index: 500; inset: 0; display: grid; place-items: end center; padding: 16px; background: rgb(16 18 23 / 55%); animation: toast-in .2s ease; }
+.install-guide { position: relative; display: grid; justify-items: center; gap: 12px; width: min(440px, 100%); padding: 26px 22px 20px; border-radius: 22px; background: var(--surface); text-align: center; box-shadow: var(--shadow-lg); }
+.install-guide img { width: 64px; height: 64px; border-radius: 16px; }
+.install-guide h2 { margin: 0; font-size: 20px; }
+.install-guide p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.install-guide ol { display: grid; gap: 10px; width: 100%; margin: 6px 0; padding: 0; list-style: none; text-align: left; }
+.install-guide li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 1.45; }
+.install-guide li > span { display: grid; flex: none; width: 34px; height: 34px; place-items: center; border-radius: 10px; color: var(--brand); background: var(--brand-soft); }
+.install-guide > .button { width: 100%; justify-content: center; }
+.install-guide-close { position: absolute; top: 12px; right: 12px; }
+@media (min-width: 760px) { .install-guide-backdrop { place-items: center; } }
+.install-guide { box-sizing: border-box; }
+.install-guide li p { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
