@@ -18,6 +18,7 @@ const AdminModeration = lazy(() => import('./AdminModeration.jsx'));
 const AdminTeam = lazy(() => import('./AdminTeam.jsx'));
 const AdminSettings = lazy(() => import('./AdminSettings.jsx'));
 const AdminKyc = lazy(() => import('./AdminKyc.jsx'));
+const AdminDashboard = lazy(() => import('./AdminDashboard.jsx'));
 
 const ICONS = {
   gauge: faGaugeHigh, bolt: faBolt, bell: faBell, users: faUsers, idcard: faIdCard, store: faStore, box: faBoxOpen, star: faStar,
@@ -117,88 +118,6 @@ export function AdminPage() {
     </section>
     </div>
   </div>;
-}
-
-/* ------------------------------ Tableau de bord ------------------------------ */
-const PERIODS = [
-  { id: '24h', label: '24 h', text: 'sur les dernières 24 heures' },
-  { id: '7d', label: '7 jours', text: 'sur les 7 derniers jours' },
-  { id: '30d', label: '30 jours', text: 'sur les 30 derniers jours' },
-  { id: '90d', label: '90 jours', text: 'sur les 90 derniers jours' },
-  { id: 'all', label: 'Tout', text: 'depuis le lancement' }
-];
-
-function bucketLabel(at, unit) {
-  const date = new Date(at);
-  if (unit === 'hour') return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  if (unit === 'month') return date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
-  if (unit === 'week') return `sem. du ${date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}`;
-  return date.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' });
-}
-
-function Bars({ series, field, label, unit, money = false }) {
-  const values = (series || []).map(item => Number(item[field]) || 0);
-  const max = Math.max(1, ...values);
-  const total = values.reduce((sum, value) => sum + value, 0);
-  return <figure className="admin-bars">
-    <figcaption><span>{label}</span><strong>{money ? formatFc(total) : total.toLocaleString('fr-FR')}</strong></figcaption>
-    <div className="admin-bars-track" role="img" aria-label={`${label} : ${money ? formatFc(total) : total}`}>
-      {(series || []).map(item => <span key={item.at} title={`${bucketLabel(item.at, unit)} : ${money ? formatFc(item[field]) : item[field]}`} style={{ height: `${Math.max(3, ((Number(item[field]) || 0) / max) * 100)}%` }} className={Number(item[field]) ? '' : 'is-zero'} />)}
-    </div>
-    <div className="admin-bars-axis"><span>{series?.length ? bucketLabel(series[0].at, unit) : ''}</span><span>{series?.length ? bucketLabel(series[series.length - 1].at, unit) : ''}</span></div>
-  </figure>;
-}
-
-function AdminDashboard({ go, can }) {
-  const [period, setPeriod] = useState(() => localStorage.getItem('sokotn.admin.period') || '7d');
-  const { data, loading, error, reload } = useRpc('admin_dashboard', { p_period: period }, [period]);
-  const periodInfo = PERIODS.find(item => item.id === period) || PERIODS[1];
-  const choose = id => { setPeriod(id); try { localStorage.setItem('sokotn.admin.period', id); } catch { /* ignoré */ } };
-  const header = <SectionHeader title="Tableau de bord" description={`Synthèse ${periodInfo.text}.`}>
-    <div className="admin-segmented" role="radiogroup" aria-label="Période">{PERIODS.map(item => <button key={item.id} type="button" role="radio" aria-checked={period === item.id} className={period === item.id ? 'is-active' : ''} onClick={() => choose(item.id)}>{item.label}</button>)}</div>
-    <button className="button button-outline button-sm" type="button" onClick={reload} disabled={loading}>Actualiser</button>
-  </SectionHeader>;
-  if (!data) return <>{header}<StateBlock loading={loading} error={error} onRetry={reload} /></>;
-
-  const kpis = [
-    { label: 'Nouveaux clients', value: data.newClients, hint: `${data.clients.toLocaleString('fr-FR')} clients au total` },
-    { label: 'Nouveaux vendeurs', value: data.newSellers, hint: `${data.sellers.toLocaleString('fr-FR')} vendeurs · ${data.shopsCertified} certifiés` },
-    { label: 'Commandes', value: data.orders, hint: `${data.ordersDelivered} livrées · ${data.ordersCancelled} annulées` },
-    { label: 'Montant commandé', value: formatFc(data.revenue), hint: `${formatFc(data.revenueDelivered)} livrés · panier moyen ${formatFc(data.averageBasket)}` },
-    { label: 'Nouveaux produits', value: data.newProducts, hint: `${data.products.toLocaleString('fr-FR')} produits en ligne` },
-    { label: 'Utilisateurs actifs', value: data.activeUsers, hint: `${data.logins} connexions` },
-    { label: 'Messages échangés', value: data.messages, hint: `${data.conversations} nouvelles discussions · contenu privé` },
-    { label: 'Avis et KYC', value: data.reviews, hint: `avis publiés · ${data.kycSubmitted} KYC envoyés` }
-  ];
-  const todo = [
-    { id: 'kyc', permission: 'shops.certify', count: data.pendingCertifications, label: 'KYC à vérifier' },
-    { id: 'stories', permission: 'stories.moderate', count: data.pendingReports, label: 'Stories signalées' },
-    { id: 'retraits', permission: 'payouts.view', count: data.pendingPayouts, label: 'Retraits à payer' },
-    { id: 'retours', permission: 'returns.manage', count: data.pendingReturns, label: 'Retours en attente' },
-    { id: 'commandes', permission: 'orders.view', count: data.ordersPending, label: 'Commandes en cours' },
-    { id: 'utilisateurs', permission: 'users.view', count: data.blockedUsers, label: 'Comptes bloqués' },
-    { id: 'boutiques', permission: 'shops.view', count: data.shopsSuspended, label: 'Boutiques suspendues' }
-  ].filter(item => can(item.permission));
-
-  return <>
-    {header}
-    <div className={`admin-kpis${loading ? ' is-loading' : ''}`}>{kpis.map(kpi => <article key={kpi.label} className="admin-kpi"><span>{kpi.label}</span><strong>{typeof kpi.value === 'number' ? kpi.value.toLocaleString('fr-FR') : kpi.value}</strong><small>{kpi.hint}</small></article>)}</div>
-    <div className="admin-dash-grid">
-      <div className="admin-card"><Bars series={data.series} field="signups" label="Inscriptions" unit={data.unit} /></div>
-      <div className="admin-card"><Bars series={data.series} field="orders" label="Commandes" unit={data.unit} /></div>
-      <div className="admin-card"><Bars series={data.series} field="revenue" label="Montant commandé" unit={data.unit} money /></div>
-    </div>
-    <div className="admin-dash-grid two">
-      <div className="admin-card admin-todo">
-        <h3>À traiter maintenant</h3>
-        {todo.map(item => <button key={item.label} type="button" onClick={() => go(item.id)} className={item.count > 0 ? 'has-items' : ''}><span>{item.label}</span><b>{item.count}</b><FontAwesomeIcon icon={faArrowRight} /></button>)}
-      </div>
-      <div className="admin-card admin-top">
-        <h3>Meilleures boutiques {periodInfo.text}</h3>
-        {data.topShops?.length ? <ol>{data.topShops.map(shop => <li key={shop.id}><Avatar src={shop.logoUrl} name={shop.name} size={32} /><span><strong>{shop.name}</strong><small>{shop.orders} commande{shop.orders > 1 ? 's' : ''}</small></span><b>{formatFc(shop.revenue)}</b></li>)}</ol> : <p className="admin-hint">Aucune vente sur cette période.</p>}
-      </div>
-    </div>
-  </>;
 }
 
 /* ------------------------------ Activité en direct ------------------------------ */
