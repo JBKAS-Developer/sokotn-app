@@ -1,6 +1,5 @@
 // Page d'accueil.
-import { CONFIG } from '../../data.js';
-import { CATEGORY_ICONS, MENU_CATEGORIES, categoryImages, imageSource, productImageSource } from '../app/shared.jsx';
+import { CATEGORY_ICONS, MENU_CATEGORIES, categoryImages, imageSource, money, productImageSource } from '../app/shared.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowRight, faBolt, faCircleCheck, faMoneyBillWave, faPlus, faShieldHalved, faShoppingBag, faStore, faTag, faTruckFast
@@ -30,7 +29,8 @@ function ShopShowcase({ shop, productCount, onOpen }) {
 }
 
 export function HomePage() {
-  const { catalogStatus, databaseShops, featuredProducts, navigate, openCategory, openProduct, openStore, openStoriesFor, productPrice, products, profile, resetAuthForm, seenStoryIds, setAccountView, setDeliveryFilter, setSellerView, setSlideIndex, setStoryComposerOpen, slideIndex, storiesLoading, storyGroups } = useApp();
+  const { appSettings, catalogStatus, databaseShops, featuredProducts, navigate, openCategory, openProduct, openStore, openStoriesFor, productPrice, products, profile, resetAuthForm, seenStoryIds, setAccountView, setDeliveryFilter, setSellerView, setSlideIndex, setStoryComposerOpen, slideIndex, storiesLoading, storyGroups } = useApp();
+  const deliveryFee = Number(appSettings?.delivery?.feeFc ?? 2500);
   const productSlides = [...products.filter(product => product.image && product.originalPrice > product.price), ...featuredProducts.filter(product => product.image)]
     .filter((product, index, list) => list.findIndex(item => item.id === product.id) === index).slice(0, 3)
     .map(product => {
@@ -40,7 +40,7 @@ export function HomePage() {
   const slides = [
     { id: 'market', icon: faShoppingBag, kicker: 'Le marché local de Goma', title: 'Tout Goma dans votre poche', text: 'Comparez les prix, discutez avec les boutiques et payez cash à la livraison.', image: 'photo-1556742049-0cfed4f6a45d', cta: 'Explorer le catalogue', action: () => navigate('#/catalogue') },
     ...productSlides.slice(0, 1),
-    { id: 'delivery', icon: faTruckFast, kicker: 'Livraison rapide', title: 'Commandé ce matin, livré aujourd’hui', text: `Commandez avant ${CONFIG.sameDayCutoff} auprès des boutiques qui livrent le jour même.`, image: categoryImages.delivery, cta: 'Offres express', action: () => { setDeliveryFilter('same-day'); navigate('#/catalogue'); } },
+    { id: 'delivery', icon: faTruckFast, kicker: 'Livraison partout à Goma', title: `Livraison à ${money(deliveryFee)}, où que vous soyez`, text: 'Un seul prix pour tout Goma, quel que soit votre quartier. Vous payez à la réception.', image: categoryImages.delivery, cta: 'Voir le catalogue', action: () => navigate('#/catalogue') },
     ...productSlides.slice(1),
     profile?.type === 'vendeur'
       ? { id: 'seller', icon: faStore, kicker: 'Espace boutique', title: 'Votre boutique, ouverte 24 h/24', text: 'Publiez vos produits, partagez des stories et suivez vos commandes.', image: categoryImages.services, cta: 'Gérer ma boutique', action: () => { setAccountView('seller'); navigate('#/compte'); } }
@@ -137,7 +137,7 @@ export function HomePage() {
         <h2>Acheter local, en toute confiance</h2>
         <div>
           <article><span><FontAwesomeIcon icon={faStore} /></span><strong>Boutiques de Goma</strong><p>Des commerçants près de chez vous, joignables par message.</p></article>
-          <article><span><FontAwesomeIcon icon={faTruckFast} /></span><strong>Livraison à domicile</strong><p>Délais et frais affichés avant de commander.</p></article>
+          <article><span><FontAwesomeIcon icon={faTruckFast} /></span><strong>Livraison à {money(deliveryFee)}</strong><p>Un seul prix partout à Goma, affiché avant de commander.</p></article>
           <article><span><FontAwesomeIcon icon={faMoneyBillWave} /></span><strong>Payez à la réception</strong><p>Cash à la livraison : vous payez quand vous recevez.</p></article>
           <article><span><FontAwesomeIcon icon={faShieldHalved} /></span><strong>Avis vérifiés</strong><p>Seuls les clients qui ont reçu le produit peuvent noter.</p></article>
         </div>

@@ -254,7 +254,7 @@ export async function submitCheckout(event, {
     return;
   }
   if (!cashOnDelivery) {
-    setNotice('Le paiement Mobile Money n’est pas encore disponible. Choisissez le paiement cash à la livraison.');
+    setNotice(COMING_SOON_MESSAGE);
     return;
   }
   setOrderSubmitting(true);
@@ -386,6 +386,9 @@ export function readStorage(key, fallback) {
     return fallback;
   }
 }
+
+// Message affiché pour toute fonction pas encore prête (toast de 5 secondes).
+export const COMING_SOON_MESSAGE = 'Désolé, cette fonctionnalité n’est pas encore disponible. Notre équipe y travaille encore.';
 
 export function money(value) {
   return `${new Intl.NumberFormat(CONFIG.locale).format(value)} ${CONFIG.currency}`;

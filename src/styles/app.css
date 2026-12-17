@@ -752,3 +752,31 @@ svg.list-row-icon { padding: 10px; box-sizing: border-box; }
   .site-header, .site-footer, .mobile-nav, .legal-tabs, .legal-print, .legal-toc, .announcement-bar { display: none !important; }
   .legal-doc { border: 0; padding: 0; }
 }
+
+/* Fonctionnalités à venir : message de 5 secondes */
+.toast-soon { width: min(440px, calc(100vw - 32px)); display: flex; align-items: flex-start; gap: 10px; text-align: left; line-height: 1.45; animation: toast-in .25s ease, toast-out .4s ease 4.6s forwards; }
+.toast-soon > svg { flex: none; margin-top: 3px; color: #ffb4ba; }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+button.payment-option { width: 100%; font: inherit; color: inherit; text-align: left; }
+.payment-option.is-disabled { cursor: pointer; }
+.payment-option.is-disabled:hover { opacity: .75; }
+
+/* Aide : contacts de l'équipe */
+.support-contacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; width: 100%; margin: 4px 0 8px; }
+.support-contact { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink); text-align: left; transition: border-color .15s, transform .15s; }
+.support-contact:hover { border-color: var(--brand); transform: translateY(-1px); }
+.support-contact > svg { flex: none; width: 18px; color: var(--brand); font-size: 18px; }
+.support-contact span { display: grid; min-width: 0; }
+.support-contact small { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 640px) {
+  /* Bannière : la hauteur suit le texte, rien n'est coupé en haut */
+  .home-page .home-banner { height: auto; min-height: 220px; }
+  .home-page .home-banner-content { padding-top: 22px; }
+  /* Pied de page compact : liens sur deux colonnes */
+  .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; padding-block: 28px 20px; }
+  .footer-grid .footer-brand { grid-column: 1 / -1; }
+  .footer-brand img { height: 34px; margin-bottom: 8px; }
+  .footer-grid nav, .footer-grid address { gap: 6px; font-size: 13px; }
+  .footer-bottom { flex-direction: column; gap: 4px; font-size: 12px; }
+}

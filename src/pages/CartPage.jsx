@@ -9,7 +9,7 @@ import { AddressPicker } from '../components/marketplace/MarketplaceTools.jsx';
 import { useApp } from '../app/AppContext.js';
 
 export function CartPage() {
-  const { appSettings, activeCoupons, appliedCoupon, cartCount, cartProducts, cashOnDelivery, changeQuantity, checkout, couponCode, databaseAddresses, deliveryLabel, displayCurrency, navigate, openProduct, orderSubmitting, profile, removeFromCart, resetAuthForm, setAccountView, setAppliedCoupon, setCart, setCashOnDelivery, setCheckout, setCouponCode, setDatabaseNotifications, setDatabaseOrders, setNotice, setOrderSubmitting, useDeviceLocation } = useApp();
+  const { comingSoon, appSettings, activeCoupons, appliedCoupon, cartCount, cartProducts, cashOnDelivery, changeQuantity, checkout, couponCode, databaseAddresses, deliveryLabel, displayCurrency, navigate, openProduct, orderSubmitting, profile, removeFromCart, resetAuthForm, setAccountView, setAppliedCoupon, setCart, setCashOnDelivery, setCheckout, setCouponCode, setDatabaseNotifications, setDatabaseOrders, setNotice, setOrderSubmitting, useDeviceLocation } = useApp();
   const [editContact, setEditContact] = useState(false);
   // On pré-remplit ce que l'on connaît déjà : adresse par défaut, nom et téléphone du compte.
   useEffect(() => {
@@ -117,7 +117,7 @@ export function CartPage() {
           <h2><span className="step-number">2</span> Paiement</h2>
           <div className="payment-options">
             <label className={`payment-option${cashOnDelivery ? ' is-selected' : ''}`}><input type="radio" name="payment" checked={cashOnDelivery} onChange={() => setCashOnDelivery(true)} /><FontAwesomeIcon icon={faMoneyBillWave} /><span><strong>Cash à la livraison</strong><small>Payez en espèces à la réception</small></span></label>
-            <div className="payment-option is-disabled" aria-disabled="true"><FontAwesomeIcon icon={faWallet} /><span><strong>Mobile Money</strong><small>Bientôt disponible</small></span></div>
+            <button className="payment-option is-disabled" type="button" onClick={comingSoon}><FontAwesomeIcon icon={faWallet} /><span><strong>Mobile Money</strong><small>Bientôt disponible</small></span></button>
           </div>
         </form> : <section className="card checkout-login">
           <span className="empty-state-icon"><FontAwesomeIcon icon={faUser} /></span>

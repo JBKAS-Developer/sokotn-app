@@ -1,7 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBars, faBell, faShieldHalved, faShoppingCart, faStore, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faBars, faBell, faHourglassHalf, faShieldHalved, faShoppingCart, faStore, faUser } from '@fortawesome/free-solid-svg-icons';
 import { CATEGORIES, CONFIG, QUARTIERS } from '../data.js';
 import { fetchProducts, fetchShops, isSupabaseConfigured, mapProduct, PRODUCT_SELECT, supabase } from './lib/supabase.js';
 import { useChatRealtime } from './features/messages/useChatRealtime.js';
@@ -28,7 +28,8 @@ import {
   normalizeSearchText,
   prepareProductImage,
   publishStory,
-  readStorage
+  readStorage,
+  COMING_SOON_MESSAGE
 } from './app/shared.jsx';
 import { AppContext } from './app/AppContext.js';
 
@@ -624,7 +625,7 @@ function App() {
 
   useEffect(() => {
     if (!notice) return undefined;
-    const timer = window.setTimeout(() => setNotice(''), 3200);
+    const timer = window.setTimeout(() => setNotice(''), notice === COMING_SOON_MESSAGE ? 5000 : 3200);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -1918,7 +1919,15 @@ function App() {
     }
   }
 
+  // Fonction pas encore prête : message d'excuse pendant 5 secondes.
+  function comingSoon() {
+    setNotice('');
+    window.setTimeout(() => setNotice(COMING_SOON_MESSAGE), 0);
+  }
+
   async function signInWithGoogle() {
+    // Dans l'application installée (Android), le retour de Google vers l'application n'est pas encore prêt.
+    if (window.Capacitor?.isNativePlatform?.()) { comingSoon(); return; }
     if (!supabase) {
       setNotice('La connexion Google est momentanément indisponible. Réessayez plus tard.');
       return;
@@ -2387,6 +2396,7 @@ function App() {
     messagesLoading,
     minimumPrice,
     navigate,
+    comingSoon,
     onlineIds,
     openCategory,
     openConversation,
@@ -2662,7 +2672,7 @@ function App() {
       }}
     /></Suspense>}
     {splashPhase !== 'hidden' && <div className={`startup-splash${splashPhase === 'closing' ? ' is-closing' : ''}`} role="status" aria-label="Ouverture de SokoTN"><img className="splash-logo" src={splashLogo} alt="SokoTN" /><span className="splash-progress" /></div>}
-    {notice && <div className="toast" role="status" aria-live="polite">{notice}</div>}
+    {notice && <div className={`toast${notice === COMING_SOON_MESSAGE ? ' toast-soon' : ''}`} role="status" aria-live="polite">{notice === COMING_SOON_MESSAGE && <FontAwesomeIcon icon={faHourglassHalf} />}<span>{notice}</span></div>}
   </></AppContext.Provider>;
 }
 
