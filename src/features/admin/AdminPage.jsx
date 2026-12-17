@@ -3,13 +3,14 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faArrowLeft, faArrowRight, faBars, faBell, faBellSlash, faBolt, faBoxOpen, faBullhorn, faCircle, faClipboardList,
   faFlag, faGaugeHigh, faGear, faIdCard, faPercent, faReceipt, faRotateLeft, faShieldHalved, faStar, faStore,
-  faUsers, faWallet, faXmark
+  faUsers, faWallet, faXmark, faCheckDouble, faChevronRight
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { supabase } from '../../lib/supabase.js';
 import { ADMIN_SECTIONS, EVENT_FAMILIES, NOTIFIED_EVENTS, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Modal, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
-import { fullDate } from '../../lib/dates.js';
+import { dateGroup, fullDate } from '../../lib/dates.js';
+import { notificationKind } from '../notifications/notificationKinds.js';
 import { SellerBadge } from '../../components/SellerMark.jsx';
 import './admin.css';
 
@@ -337,16 +338,29 @@ function EventInNotification({ id, go, can }) {
 }
 
 /* ------------------------------ Mes notifications ------------------------------ */
-const NOTIFICATION_KINDS = { admin: 'Activité', kyc: 'KYC', payout: 'Retrait', moderation: 'Modération', order: 'Commande', review: 'Avis' };
+const ADMIN_NOTIF_FILTERS = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'unread', label: 'Non lues' },
+  { id: 'activity', label: 'Actions à traiter' },
+  { id: 'other', label: 'Autres' }
+];
 
 function AdminNotifications({ go, can }) {
   const { databaseNotifications, markNotificationsRead, navigate } = useApp();
   const [filter, setFilter] = useState('all');
   const [openId, setOpenId] = useState(null);
   const all = databaseNotifications || [];
-  const list = all.filter(item => filter === 'all' || (filter === 'unread' ? !item.read_at : item.kind === 'admin'));
   const unread = all.filter(item => !item.read_at);
+  const matches = (item, id) => id === 'all' || (id === 'unread' ? !item.read_at : id === 'activity' ? item.kind === 'admin' : item.kind !== 'admin');
+  const list = all.filter(item => matches(item, filter));
   const opened = all.find(item => item.id === openId);
+  const openedKind = opened ? notificationKind(opened) : null;
+  const groups = [];
+  for (const item of list) {
+    const key = dateGroup(item.created_at);
+    const group = groups.find(entry => entry[0] === key);
+    if (group) group[1].push(item); else groups.push([key, [item]]);
+  }
 
   function open(item) {
     setOpenId(item.id);
@@ -354,18 +368,37 @@ function AdminNotifications({ go, can }) {
   }
 
   return <>
-    <SectionHeader title="Mes notifications" description="Toutes les notifications de votre compte, y compris celles de l’activité. Ouvrez les détails pour tout voir.">
-      {unread.length > 0 && <button className="button button-outline button-sm" type="button" onClick={() => markNotificationsRead(unread.map(item => item.id))}>Tout marquer comme lu</button>}
+    <SectionHeader title="Mes notifications" description="Les actions qui demandent votre intervention et les messages de votre compte. Ouvrez-en une pour voir le détail et agir.">
+      {unread.length > 0 && <button className="button button-outline button-sm" type="button" onClick={() => markNotificationsRead(unread.map(item => item.id))}><FontAwesomeIcon icon={faCheckDouble} /> Tout marquer comme lu</button>}
     </SectionHeader>
-    <div className="admin-chips">{[{ id: 'all', label: 'Toutes' }, { id: 'unread', label: `Non lues${unread.length ? ` (${unread.length})` : ''}` }, { id: 'admin', label: 'Activité' }].map(item => <button key={item.id} type="button" className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>{item.label}</button>)}</div>
-    <StateBlock empty={!list.length} emptyText="Aucune notification." />
-    {list.length > 0 && <DataTable rows={list} rowClassName={item => item.read_at ? '' : 'is-unread'} onOpen={open} columns={[
-      { label: 'Notification', className: 'admin-col-text', render: item => <div className="admin-who"><span className="admin-notif-icon"><FontAwesomeIcon icon={item.kind === 'admin' ? faBolt : faBell} /></span><div><strong>{item.title}</strong><small className="admin-clamp">{item.body}</small></div></div> },
-      { label: 'Type', render: item => NOTIFICATION_KINDS[item.kind] || 'Information' },
-      { label: 'Reçue', render: item => <time dateTime={item.created_at} title={fullDate(item.created_at)}>{timeAgo(item.created_at)}</time> },
-      { label: 'État', render: item => item.read_at ? <span className="status-pill">Lue</span> : <span className="status-pill status-pending">Nouvelle</span> }
-    ]} />}
-    {opened && <Modal wide onClose={() => setOpenId(null)} title={opened.title} subtitle={`${NOTIFICATION_KINDS[opened.kind] || 'Information'} · reçue ${timeAgo(opened.created_at).replace(/^./, letter => letter.toLowerCase())} (${fullDate(opened.created_at)})`}
+    <div className="admin-notif-stats">
+      <div><span>Non lues</span><strong className={unread.length ? 'is-hot' : ''}>{unread.length}</strong></div>
+      <div><span>Actions à traiter</span><strong>{all.filter(item => item.kind === 'admin' && !item.read_at).length}</strong></div>
+      <div><span>Reçues au total</span><strong>{all.length}</strong></div>
+    </div>
+    <div className="admin-chips">{ADMIN_NOTIF_FILTERS.map(item => {
+      const count = all.filter(entry => matches(entry, item.id)).length;
+      return <button key={item.id} type="button" className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>{item.label}{item.id !== 'all' && count > 0 && <b>{count}</b>}</button>;
+    })}</div>
+    <StateBlock empty={!list.length} emptyText={all.length ? 'Rien dans ce filtre.' : 'Aucune notification pour le moment.'} />
+    {groups.map(([group, items]) => <section className="admin-notif-group" key={group}>
+      <h3>{group}</h3>
+      <div className="admin-notif-list">{items.map(item => {
+        const kind = notificationKind(item);
+        return <button key={item.id} type="button" className={`admin-notif-item${item.read_at ? '' : ' is-unread'}`} onClick={() => open(item)}>
+          <span className={`notif-icon tone-${kind.tone}`}><FontAwesomeIcon icon={kind.icon} /></span>
+          <span className="admin-notif-text">
+            <span className="admin-notif-meta"><span className={`notif-kind tone-${kind.tone}`}>{item.kind === 'admin' ? 'Action à traiter' : kind.label}</span><time dateTime={item.created_at} title={fullDate(item.created_at)}>{timeAgo(item.created_at)}</time></span>
+            <strong>{item.title}</strong>
+            {item.body && <small>{item.body}</small>}
+          </span>
+          {!item.read_at && <span className="notif-dot" aria-label="Non lue" />}
+          <FontAwesomeIcon className="notif-chevron" icon={faChevronRight} />
+        </button>;
+      })}</div>
+    </section>)}
+    {opened && <Modal wide onClose={() => setOpenId(null)} title={opened.title} subtitle={`${opened.kind === 'admin' ? 'Action à traiter' : openedKind.label} · reçue ${timeAgo(opened.created_at).replace(/^./, letter => letter.toLowerCase())} (${fullDate(opened.created_at)})`}
+      media={<span className={`notif-icon is-lg tone-${openedKind.tone}`}><FontAwesomeIcon icon={openedKind.icon} /></span>}
       footer={opened.link && opened.kind !== 'admin' ? <button className="button button-primary" type="button" onClick={() => { setOpenId(null); navigate(opened.link); }}>Ouvrir <FontAwesomeIcon icon={faArrowRight} /></button> : null}>
       {opened.event_id ? <EventInNotification id={opened.event_id} go={target => { setOpenId(null); go(target); }} can={can} /> : <p className="admin-event-body">{opened.body || 'Pas de détail supplémentaire.'}</p>}
     </Modal>}

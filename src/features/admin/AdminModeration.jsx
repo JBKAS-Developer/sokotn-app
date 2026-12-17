@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faBoxOpen, faCircleCheck, faHourglassHalf, faMoon, faPaperPlane, faShieldHalved, faUsers, faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { ORDER_STATUS, formatDate, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Facts, FilterChips, Modal, Pager, SectionHeader, StateBlock, rpc, useConfirm, useDebounced, useRpc } from './adminKit.jsx';
@@ -547,16 +547,29 @@ function PayoutModal({ item, can, onClose, onDone }) {
 
 /* ---------------------------- Annonces ---------------------------- */
 const AUDIENCES = [
-  { id: 'all', label: 'Tout le monde', hint: 'Tous les comptes actifs' },
-  { id: 'clients', label: 'Clients', hint: 'Comptes acheteurs' },
-  { id: 'sellers', label: 'Vendeurs', hint: 'Toutes les boutiques' },
-  { id: 'sellers_uncertified', label: 'Vendeurs sans badge', hint: 'Boutiques non certifiées' },
-  { id: 'sellers_certified', label: 'Vendeurs certifiés', hint: 'Boutiques avec le badge' },
-  { id: 'sellers_kyc_pending', label: 'Badge en examen', hint: 'Dossier KYC envoyé' },
-  { id: 'sellers_no_products', label: 'Boutiques vides', hint: 'Aucun produit en ligne' },
-  { id: 'inactive', label: 'Comptes inactifs', hint: 'Pas venus depuis 30 jours' },
-  { id: 'team', label: 'Équipe', hint: 'Membres de l’administration' }
+  { id: 'all', label: 'Tout le monde', hint: 'Tous les comptes actifs', icon: faUsers },
+  { id: 'clients', label: 'Clients', hint: 'Comptes acheteurs', icon: faUser },
+  { id: 'sellers', label: 'Vendeurs', hint: 'Toutes les boutiques', icon: faStore },
+  { id: 'sellers_uncertified', label: 'Vendeurs sans badge', hint: 'Boutiques non certifiées', icon: faStore },
+  { id: 'sellers_certified', label: 'Vendeurs certifiés', hint: 'Boutiques avec le badge', icon: faCircleCheck },
+  { id: 'sellers_kyc_pending', label: 'Badge en examen', hint: 'Dossier KYC envoyé', icon: faHourglassHalf },
+  { id: 'sellers_no_products', label: 'Boutiques vides', hint: 'Aucun produit en ligne', icon: faBoxOpen },
+  { id: 'inactive', label: 'Comptes inactifs', hint: 'Pas venus depuis 30 jours', icon: faMoon },
+  { id: 'team', label: 'Équipe', hint: 'Membres de l’administration', icon: faShieldHalved }
 ];
+const TEMPLATES = [
+  { label: 'Nouveauté', title: 'Nouveau sur SokoTN', body: 'Découvrez la nouvelle fonctionnalité de SokoTN : …\n\nOuvrez l’application pour l’essayer dès maintenant.' },
+  { label: 'Promotion', title: 'Bonnes affaires cette semaine', body: 'Les boutiques de Goma proposent des réductions jusqu’au … Profitez-en vite !' },
+  { label: 'Rappel vendeurs', title: 'Complétez votre boutique', body: 'Ajoutez un logo, une description et au moins 5 produits avec de belles photos : les clients achètent plus volontiers dans une boutique complète.' },
+  { label: 'Maintenance', title: 'Maintenance prévue', body: 'SokoTN sera brièvement indisponible le … de … à … pour une mise à jour. Merci de votre patience.' }
+];
+const QUICK_LINKS = [
+  { label: 'Accueil', value: '#/' },
+  { label: 'Catalogue', value: '#/catalogue' },
+  { label: 'Boutiques', value: '#/boutiques' },
+  { label: 'Mon compte', value: '#/compte' }
+];
+const audienceOf = id => AUDIENCES.find(item => item.id === id) || { label: id, icon: faUsers };
 
 function BroadcastSection() {
   const [audience, setAudience] = useState('all');
@@ -569,8 +582,11 @@ function BroadcastSection() {
   const counts = useRpc('admin_broadcast_audiences', {}, []);
   const history = useRpc('admin_list_broadcasts', { p_limit: 50 }, []);
   const [selected, setSelected] = useState(null);
-  const target = AUDIENCES.find(item => item.id === audience);
+  const target = audienceOf(audience);
   const count = counts.data?.[audience];
+  const sentList = history.data || [];
+  const totalReached = sentList.reduce((sum, item) => sum + Number(item.recipients || 0), 0);
+  const ready = title.trim().length >= 3 && Boolean(count);
 
   async function send(event) {
     event.preventDefault();
@@ -585,46 +601,79 @@ function BroadcastSection() {
       setNotice(`Annonce envoyée à ${result.recipients} personne${result.recipients > 1 ? 's' : ''}.`);
       setTitle(''); setBody(''); setLink('');
       void history.reload();
-      window.setTimeout(() => void history.reload(), 8000);
     });
   }
 
-  const columns = [
-    { label: 'Annonce', className: 'admin-col-text', render: item => <span className="admin-cell-stack"><strong className="admin-plain">{item.title}</strong><small>{item.body || '—'}</small></span> },
-    { label: 'Public', render: item => AUDIENCES.find(a => a.id === item.audience)?.label || item.audience },
-    { label: 'Destinataires', render: item => item.recipients },
-    { label: 'Envoyée', render: item => formatDate(item.created_at) }
-  ];
-
   return <>
     {dialog}
-    <SectionHeader title="Annonces" description="Prévenez toute la communauté ou un groupe précis par une notification dans l’application." />
-    <div className="admin-broadcast">
-      <form className="admin-card admin-form" onSubmit={send}>
-        <fieldset className="admin-audiences"><legend>Destinataires</legend>
-          {AUDIENCES.map(item => <label key={item.id} className={audience === item.id ? 'is-active' : ''}>
-            <input type="radio" name="audience" checked={audience === item.id} onChange={() => setAudience(item.id)} />
-            <strong>{item.label}</strong><small>{item.hint}</small>
-            <b>{counts.data ? counts.data[item.id] ?? 0 : '…'}</b>
-          </label>)}
-        </fieldset>
-        <label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required minLength={3} placeholder="Ex. : Livraison gratuite ce week-end" /></label>
-        <label>Message<textarea value={body} onChange={event => setBody(event.target.value)} maxLength={2000} rows={5} placeholder="Détaillez votre annonce. Laissez une ligne vide pour changer de paragraphe dans l’e-mail." /></label>
-        <label>Lien (facultatif)<input value={link} onChange={event => setLink(event.target.value)} maxLength={300} placeholder="#/compte ou https://…" /></label>
-        <div className="admin-form-foot">
-          <small>{count != null ? `${count} destinataire${count > 1 ? 's' : ''}` : 'Calcul…'}</small>
-          <button className="button button-primary" type="submit" disabled={busy || title.trim().length < 3 || !count}>{busy ? 'Envoi…' : 'Envoyer l’annonce'}</button>
-        </div>
+    <SectionHeader title="Annonces" description="Envoyez une notification à toute la communauté ou à un groupe précis. Elle apparaît dans l’application et sur le téléphone de ceux qui ont activé les notifications." />
+    <div className="bc-stats">
+      <div><span><FontAwesomeIcon icon={faBullhorn} /></span><p><strong>{sentList.length}</strong><small>Annonce{sentList.length > 1 ? 's' : ''} envoyée{sentList.length > 1 ? 's' : ''}</small></p></div>
+      <div><span><FontAwesomeIcon icon={faUsers} /></span><p><strong>{counts.data?.all ?? '…'}</strong><small>Comptes joignables</small></p></div>
+      <div><span><FontAwesomeIcon icon={faPaperPlane} /></span><p><strong>{totalReached}</strong><small>Notifications distribuées</small></p></div>
+    </div>
+
+    <div className="bc-layout">
+      <form className="bc-composer" onSubmit={send}>
+        <section className="bc-step">
+          <header><b>1</b><div><h3>À qui ?</h3><p>Choisissez le groupe qui recevra l’annonce.</p></div></header>
+          <div className="bc-audiences" role="radiogroup" aria-label="Destinataires">
+            {AUDIENCES.map(item => <label key={item.id} className={audience === item.id ? 'is-active' : ''}>
+              <input type="radio" name="audience" checked={audience === item.id} onChange={() => setAudience(item.id)} />
+              <span className="bc-audience-icon"><FontAwesomeIcon icon={item.icon} /></span>
+              <span className="bc-audience-text"><strong>{item.label}</strong><small>{item.hint}</small></span>
+              <b>{counts.data ? counts.data[item.id] ?? 0 : '…'}</b>
+            </label>)}
+          </div>
+        </section>
+
+        <section className="bc-step">
+          <header><b>2</b><div><h3>Quel message ?</h3><p>Partez d’un modèle ou écrivez librement.</p></div></header>
+          <div className="bc-templates">{TEMPLATES.map(item => <button key={item.label} type="button" onClick={() => { setTitle(item.title); setBody(item.body); }}>{item.label}</button>)}</div>
+          <label className="bc-field"><span>Titre <small>{title.length}/120</small></span><input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required minLength={3} placeholder="Ex. : Livraison gratuite ce week-end" /></label>
+          <label className="bc-field"><span>Message <small>{body.length}/2000</small></span><textarea value={body} onChange={event => setBody(event.target.value)} maxLength={2000} rows={5} placeholder="Détaillez votre annonce : quoi, quand, comment en profiter." /></label>
+          <div className="bc-field">
+            <span>Lien à ouvrir <small>facultatif</small></span>
+            <div className="bc-links">{QUICK_LINKS.map(item => <button key={item.value} type="button" className={link === item.value ? 'is-active' : ''} onClick={() => setLink(link === item.value ? '' : item.value)}>{item.label}</button>)}</div>
+            <input value={link} onChange={event => setLink(event.target.value)} maxLength={300} placeholder="#/catalogue ou https://…" aria-label="Lien de l’annonce" />
+          </div>
+        </section>
+
+        <footer className="bc-send">
+          <div><span className="bc-send-icon"><FontAwesomeIcon icon={target.icon} /></span><p><strong>{target.label}</strong><small>{count != null ? `${count} destinataire${count > 1 ? 's' : ''}` : 'Calcul…'}{count === 0 ? ' · personne dans ce groupe' : ''}</small></p></div>
+          <button className="button button-primary" type="submit" disabled={busy || !ready}><FontAwesomeIcon icon={faPaperPlane} /> {busy ? 'Envoi…' : 'Envoyer l’annonce'}</button>
+        </footer>
       </form>
-      <aside className="admin-card admin-preview-card">
-        <small>Aperçu de la notification</small>
-        <div className="admin-preview-notif"><span><FontAwesomeIcon icon={faBullhorn} /></span><div><strong>{title || 'Titre de l’annonce'}</strong><p>{body || 'Votre message apparaîtra ici.'}</p></div></div>
+
+      <aside className="bc-preview" aria-label="Aperçu">
+        <small>Aperçu sur le téléphone</small>
+        <div className="bc-phone">
+          <div className="bc-phone-bar"><span>9:41</span><i /></div>
+          <div className="bc-phone-notif">
+            <span className="bc-phone-app"><FontAwesomeIcon icon={faBullhorn} /></span>
+            <div><p><b>SokoTN</b><small>maintenant</small></p><strong>{title || 'Titre de l’annonce'}</strong><span>{body || 'Votre message apparaîtra ici.'}</span></div>
+          </div>
+          <div className="bc-phone-card">
+            <span className="bc-phone-kind"><FontAwesomeIcon icon={faBullhorn} /> Annonce de SokoTN</span>
+            <strong>{title || 'Titre de l’annonce'}</strong>
+            <p>{body || 'Le texte complet s’affiche quand la personne ouvre la notification.'}</p>
+            {link && <span className="bc-phone-button">Ouvrir <FontAwesomeIcon icon={faArrowRight} /></span>}
+          </div>
+        </div>
       </aside>
     </div>
-    <h3 className="admin-subtitle">Annonces envoyées</h3>
-    <StateBlock loading={history.loading && !history.data} error={history.error} empty={!history.loading && !history.error && !(history.data || []).length} emptyText="Aucune annonce pour le moment." onRetry={history.reload} />
-    {(history.data || []).length > 0 && <DataTable columns={columns} rows={history.data} onOpen={setSelected} />}
-    {selected && <Modal title={selected.title} subtitle={`${AUDIENCES.find(a => a.id === selected.audience)?.label || selected.audience} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
+
+    <div className="bc-history-head"><h3>Historique</h3><small>{sentList.length ? `${sentList.length} annonce${sentList.length > 1 ? 's' : ''}` : ''}</small></div>
+    <StateBlock loading={history.loading && !history.data} error={history.error} empty={!history.loading && !history.error && !sentList.length} emptyText="Aucune annonce pour le moment. La première apparaîtra ici." onRetry={history.reload} />
+    {sentList.length > 0 && <div className="bc-history">{sentList.map(item => {
+      const who = audienceOf(item.audience);
+      return <button type="button" key={item.id} className="bc-history-item" onClick={() => setSelected(item)}>
+        <span className="bc-audience-icon"><FontAwesomeIcon icon={faBullhorn} /></span>
+        <span className="bc-history-text"><strong>{item.title}</strong><small>{item.body || 'Sans message'}</small></span>
+        <span className="bc-history-meta"><span className="bc-pill"><FontAwesomeIcon icon={who.icon} /> {who.label}</span><small>{item.recipients} destinataire{item.recipients > 1 ? 's' : ''} · {formatDate(item.created_at)}</small></span>
+      </button>;
+    })}</div>}
+    {selected && <Modal title={selected.title} subtitle={`${audienceOf(selected.audience).label} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
       <Facts items={[
         ['Envoyée par', selected.author_name || '—'],
         ['Destinataires', String(selected.recipients)],
