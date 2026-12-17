@@ -577,7 +577,7 @@ svg.list-row-icon { padding: 10px; box-sizing: border-box; }
 
 /* ---------- Pied de page ---------- */
 .site-footer { margin-top: 24px; border-top: 1px solid var(--line); background: var(--surface); }
-.footer-grid { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 32px; padding-block: 40px 28px; }
+.footer-grid { display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)); gap: 32px; padding-block: 40px 28px; }
 .footer-brand img { height: 42px; width: auto; margin-bottom: 12px; }
 .footer-brand p { max-width: 320px; color: var(--muted); font-size: 14px; }
 .footer-grid nav, .footer-grid address { display: grid; align-content: start; gap: 8px; color: var(--muted); font-size: 14px; }
@@ -714,3 +714,41 @@ svg.list-row-icon { padding: 10px; box-sizing: border-box; }
 .page-loader { display: flex; min-height: 40vh; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-weight: 600; }
 .page-loader-spinner { width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: page-loader-spin .8s linear infinite; }
 @keyframes page-loader-spin { to { transform: rotate(360deg); } }
+
+/* Pages légales */
+.legal-page { max-width: 860px; padding-block: 28px 56px; }
+.legal-tabs { display: flex; gap: 6px; margin-bottom: 20px; overflow-x: auto; padding: 4px; border: 1px solid var(--line, #e5e7eb); border-radius: 999px; background: #fff; scrollbar-width: none; }
+.legal-tabs button { flex: 1 0 auto; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.legal-tab-short { display: none; }
+.legal-tabs button.is-active { background: var(--brand); color: #fff; }
+.legal-doc { padding: clamp(20px, 4vw, 44px); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; background: #fff; color: var(--ink); line-height: 1.65; }
+.legal-doc header { position: relative; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line, #e5e7eb); }
+.legal-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-bottom: 12px; border-radius: 12px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); font-size: 20px; }
+.legal-doc h1 { margin: 0 0 4px; font-size: clamp(24px, 4vw, 32px); line-height: 1.2; }
+.legal-updated { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.legal-intro { margin: 0; font-size: 16px; }
+.legal-print { position: absolute; top: 0; right: 0; }
+.legal-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 24px; margin: 0 0 28px; padding: 16px 16px 16px 36px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.legal-toc a { color: var(--ink); }
+.legal-toc a:hover { color: var(--brand); }
+.legal-doc section { scroll-margin-top: 90px; margin-bottom: 26px; }
+.legal-doc h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.35; }
+.legal-doc h2 span { color: var(--brand); }
+.legal-doc p, .legal-doc ul { margin: 0; font-size: 15px; }
+.legal-doc ul { display: grid; gap: 6px; padding-left: 20px; }
+.auth-consent { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); cursor: pointer; }
+.auth-consent input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--brand); }
+.auth-consent a, .auth-panel-footer a { color: var(--brand); font-weight: 600; text-decoration: underline; }
+@media (max-width: 600px) {
+  .legal-page { padding-block: 16px 40px; }
+  .legal-tabs { border-radius: 12px; }
+  .legal-tabs button { padding: 0 10px; font-size: 13px; }
+  .legal-tab-long { display: none; }
+  .legal-tab-short { display: inline; }
+  .legal-print { display: none; }
+  .legal-toc { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .site-header, .site-footer, .mobile-nav, .legal-tabs, .legal-print, .legal-toc, .announcement-bar { display: none !important; }
+  .legal-doc { border: 0; padding: 0; }
+}

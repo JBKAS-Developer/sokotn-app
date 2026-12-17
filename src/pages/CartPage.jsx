@@ -1,16 +1,15 @@
 // Panier et commande.
 import { useEffect, useState } from 'react';
 import { DEFAULT_RATE, currencyForItems, formatAmount, productValue } from '../lib/currency.js';
-import { CONFIG } from '../../data.js';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircleCheck, faLocationDot, faPen, faMinus, faMoneyBillWave, faPlus, faShieldHalved, faShoppingCart, faStore, faTrash, faTriangleExclamation, faTruckFast, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck, faLocationDot, faPen, faMinus, faMoneyBillWave, faPlus, faShieldHalved, faShoppingCart, faStore, faTrash, faTruckFast, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { money, productImageSource, submitCheckout } from '../app/shared.jsx';
 import { supabase } from '../lib/supabase.js';
 import { AddressPicker } from '../components/marketplace/MarketplaceTools.jsx';
 import { useApp } from '../app/AppContext.js';
 
 export function CartPage() {
-  const { activeCoupons, appliedCoupon, cartCount, cartProducts, cashOnDelivery, changeQuantity, checkout, couponCode, databaseAddresses, databaseShops, deliveryLabel, displayCurrency, navigate, openProduct, orderSubmitting, profile, removeFromCart, resetAuthForm, setAccountView, setAppliedCoupon, setCart, setCashOnDelivery, setCheckout, setCouponCode, setDatabaseNotifications, setDatabaseOrders, setNotice, setOrderSubmitting, useDeviceLocation } = useApp();
+  const { appSettings, activeCoupons, appliedCoupon, cartCount, cartProducts, cashOnDelivery, changeQuantity, checkout, couponCode, databaseAddresses, deliveryLabel, displayCurrency, navigate, openProduct, orderSubmitting, profile, removeFromCart, resetAuthForm, setAccountView, setAppliedCoupon, setCart, setCashOnDelivery, setCheckout, setCouponCode, setDatabaseNotifications, setDatabaseOrders, setNotice, setOrderSubmitting, useDeviceLocation } = useApp();
   const [editContact, setEditContact] = useState(false);
   // On pré-remplit ce que l'on connaît déjà : adresse par défaut, nom et téléphone du compte.
   useEffect(() => {
@@ -36,21 +35,8 @@ export function CartPage() {
   const displaySubtotal = cartProducts.reduce((sum, item) => sum + lineValue(item.product, item.qty), 0);
   const cartRate = cartCurrency === 'USD' && displaySubtotal > 0 ? total / displaySubtotal : DEFAULT_RATE;
   const cartMoney = valueFc => formatAmount(cartCurrency === 'USD' ? valueFc / cartRate : valueFc, cartCurrency);
-  const deliveryByShop = Object.values(cartProducts.reduce((shops, item) => {
-    const key = item.product.shopId || 'local';
-    shops[key] ||= { hasStandardDelivery: false, shop: databaseShops.find(shop => shop.id === key) };
-    if (!item.product.delivery?.sameDay) shops[key].hasStandardDelivery = true;
-    return shops;
-  }, {}));
-  const normalizedNeighborhood = String(checkout.quartier || '').trim().toLocaleLowerCase('fr');
-  const hasUnavailableZone = deliveryByShop.some(shop => shop.shop?.deliveryZones?.length && normalizedNeighborhood && !shop.shop.deliveryZones.some(zone => String(zone.name || '').trim().toLocaleLowerCase('fr') === normalizedNeighborhood));
-  const shippingFee = deliveryByShop.reduce((sum, item) => {
-    const zone = item.shop?.deliveryZones?.find(candidate => String(candidate.name || '').trim().toLocaleLowerCase('fr') === normalizedNeighborhood);
-    return sum + (zone ? Number(zone.fee_fc) : item.hasStandardDelivery ? CONFIG.deliveryFees.standard : CONFIG.deliveryFees.sameDay);
-  }, 0);
-  // Quartiers desservis par les boutiques du panier (avec frais) pour aider le choix.
-  const servedZones = [...new Map(deliveryByShop.flatMap(item => item.shop?.deliveryZones || [])
-    .filter(zone => zone?.name).map(zone => [String(zone.name).trim().toLocaleLowerCase('fr'), String(zone.name).trim()])).values()];
+  // Livraison à tarif unique, partout à Goma (réglé dans l'administration).
+  const shippingFee = cartProducts.length ? Number(appSettings?.delivery?.feeFc ?? 2500) : 0;
   const contactMissing = !String(checkout.name || '').trim() || !String(checkout.phone || '').trim();
   const showContactFields = editContact || contactMissing;
   const discount = appliedCoupon?.discount || 0;
@@ -117,8 +103,7 @@ export function CartPage() {
           <h2><span className="step-number">1</span> Livraison</h2>
           {<AddressPicker addresses={databaseAddresses} selectedId={checkout.selectedAddressId} onSelect={address => setCheckout(current => ({ ...current, selectedAddressId: address?.id || '', name: address?.recipient_name || current.name, phone: address?.phone || current.phone, quartier: address?.neighborhood || '', address: address?.street_address || '', landmark: address?.landmark || '' }))} />}
           <div className="form-grid">
-            <label>Quartier<input required list="checkout-quartiers" autoComplete="address-level3" placeholder="Ex. Katindo" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} />
-              {servedZones.length > 0 && <datalist id="checkout-quartiers">{servedZones.map(zone => <option key={zone} value={zone} />)}</datalist>}
+            <label>Quartier<input required autoComplete="address-level3" placeholder="Ex. Katindo" value={checkout.quartier || ''} onChange={event => setCheckout(current => ({ ...current, quartier: event.target.value }))} />
             </label>
             <label>Adresse précise<input required autoComplete="street-address" placeholder="Avenue, numéro ou un repère connu" value={checkout.address || ''} onChange={event => setCheckout(current => ({ ...current, address: event.target.value }))} /></label>
           </div>
@@ -129,7 +114,6 @@ export function CartPage() {
               <label>Téléphone<input required type="tel" autoComplete="tel" placeholder="+243 8…" value={checkout.phone || ''} onChange={event => setCheckout(current => ({ ...current, phone: event.target.value }))} /></label>
             </div>
             : <div className="checkout-contact"><FontAwesomeIcon icon={faUser} /><span><strong>{checkout.name}</strong><small>Le livreur vous appellera au {checkout.phone}</small></span><button className="link-button" type="button" onClick={() => setEditContact(true)}><FontAwesomeIcon icon={faPen} /> Modifier</button></div>}
-          {hasUnavailableZone && <p className="inline-alert" role="alert"><FontAwesomeIcon icon={faTriangleExclamation} /> Ce quartier n’est pas desservi par toutes les boutiques de votre panier.</p>}
           <h2><span className="step-number">2</span> Paiement</h2>
           <div className="payment-options">
             <label className={`payment-option${cashOnDelivery ? ' is-selected' : ''}`}><input type="radio" name="payment" checked={cashOnDelivery} onChange={() => setCashOnDelivery(true)} /><FontAwesomeIcon icon={faMoneyBillWave} /><span><strong>Cash à la livraison</strong><small>Payez en espèces à la réception</small></span></label>
@@ -146,14 +130,14 @@ export function CartPage() {
         <h2>Récapitulatif</h2>
         <dl className="summary-lines">
           <div><dt>Sous-total ({cartCount} article{cartCount > 1 ? 's' : ''})</dt><dd>{formatAmount(displaySubtotal, cartCurrency)}</dd></div>
-          <div><dt>Livraison estimée</dt><dd>{cartMoney(shippingFee)}</dd></div>
+          <div><dt>Livraison (partout à Goma)</dt><dd>{cartMoney(shippingFee)}</dd></div>
           {appliedCoupon && <div className="summary-discount"><dt>Code {appliedCoupon.code} <button className="link-button" type="button" onClick={() => { setAppliedCoupon(null); setCouponCode(''); }}>Retirer</button></dt><dd>− {cartMoney(discount)}</dd></div>}
         </dl>
         {!appliedCoupon && <div className="coupon-field"><input aria-label="Code de réduction" value={couponCode} onChange={event => setCouponCode(event.target.value.toUpperCase())} placeholder="Code de réduction" /><button className="button button-outline" type="button" disabled={!couponCode.trim()} onClick={applyCoupon}>Appliquer</button></div>}
         <div className="summary-total"><span>Total</span><strong>{cartMoney(grandTotal)}</strong></div>
         {cartCurrency === 'USD' && <small className="muted-text">Soit {money(grandTotal)} au taux des vendeurs — la commande est enregistrée en FC.</small>}
         {profile
-          ? <button className="button button-primary button-lg button-block" form="checkout-form" type="submit" disabled={orderSubmitting || hasUnavailableZone}><FontAwesomeIcon icon={faTruckFast} /> {orderSubmitting ? 'Enregistrement…' : 'Valider la commande'}</button>
+          ? <button className="button button-primary button-lg button-block" form="checkout-form" type="submit" disabled={orderSubmitting}><FontAwesomeIcon icon={faTruckFast} /> {orderSubmitting ? 'Enregistrement…' : 'Valider la commande'}</button>
           : <button className="button button-primary button-lg button-block" type="button" onClick={() => { resetAuthForm({ mode: 'login' }); navigate('#/compte'); }}>Se connecter pour commander</button>}
         <p className="summary-note"><FontAwesomeIcon icon={faShieldHalved} /> Frais calculés par boutique selon vos quartiers et les délais déclarés. Les conversions utilisent le taux fixé par chaque vendeur.</p>
       </aside>

@@ -4,7 +4,7 @@ import { friendlyDate } from '../lib/dates.js';
 import { faMotorcycle, faStarHalfStroke, faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faShieldHalved, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { disablePush, enablePush, getPushState, isPushSupported } from '../lib/push.js';
 import { supabase } from '../lib/supabase.js';
-import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, formatDeliveryZones, imageSource, money, normalizeDrcPhone, parseDeliveryZones, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
+import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, imageSource, money, normalizeDrcPhone, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { CURRENCY_MODES, DEFAULT_RATE } from '../lib/currency.js';
 import { CATEGORIES } from '../../data.js';
@@ -149,7 +149,7 @@ export function AccountPage() {
           shopServices: String(form.get('shopServices') || '').trim(),
           shopLogo: profile.profilePhoto || profile.shopLogo || '',
           shopDeliveryPolicy: String(form.get('shopDeliveryPolicy') || '').trim(),
-          shopDeliveryZones: parseDeliveryZones(form.get('shopDeliveryZones')),
+          shopDeliveryZones: [],
           shopPrivacyPolicy: String(form.get('shopPrivacyPolicy') || '').trim(),
           shopAcceptsCash: form.get('shopAcceptsCash') === 'on',
           shopAcceptsMobileMoney: form.get('shopAcceptsMobileMoney') === 'on',
@@ -321,7 +321,6 @@ export function AccountPage() {
             <fieldset className="form-span fieldset">
               <legend>Livraison</legend>
               <label>Politique de livraison<textarea name="shopDeliveryPolicy" rows="3" defaultValue={profile.shopDeliveryPolicy || ''} placeholder="Délais, frais, conditions…" /></label>
-              <label>Zones et frais de livraison<textarea name="shopDeliveryZones" rows="4" defaultValue={formatDeliveryZones(profile.shopDeliveryZones)} placeholder={'Un quartier par ligne :\nKatindo : 2500\nHimbi : 3000'} /><small>Format : « Quartier : frais en FC ».</small></label>
               {profile.shopExchangeRate != null && <label>Taux de change de la boutique<span className="input-affix"><span>1 $ =</span><input name="shopExchangeRate" type="number" min="1" step="1" inputMode="numeric" required defaultValue={Math.round(profile.shopExchangeRate)} /><span>FC</span></span><small>Utilisé pour convertir vos prix quand un client affiche une autre devise. Vos prix en dollars sont recalculés en FC pour les commandes.</small></label>}
             </fieldset>
             <fieldset className="form-span fieldset">
@@ -536,6 +535,7 @@ export function AccountPage() {
             <label className="account-field-full"><span className="auth-field-label"><FontAwesomeIcon icon={faEnvelope} aria-hidden="true" />Adresse e-mail</span><input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
             {accountMode === 'register' && <label className="account-field-full">Numéro de téléphone<input name="phone" type="tel" autoComplete="tel" inputMode="tel" required placeholder="+243 812 345 678" aria-describedby="signup-phone-hint" /><small id="signup-phone-hint">Ex. +243 812 345 678 ou 0812 345 678.</small></label>}
             <PasswordField id="account-password" className="account-field-full" label="Mot de passe" name="password" autoComplete={accountMode === 'register' ? 'new-password' : 'current-password'} minLength={accountMode === 'register' ? 8 : undefined} required placeholder={accountMode === 'register' ? '8 caractères minimum' : 'Votre mot de passe'} />
+            {accountMode === 'register' && <label className="auth-consent account-field-full"><input type="checkbox" name="acceptTerms" required /><span>J’accepte les <a href="#/legal/conditions" target="_blank" rel="noopener">conditions d’utilisation</a> et la <a href="#/legal/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>{accountType === 'vendeur' ? ', y compris les engagements des boutiques' : ''}.</span></label>}
             <button className="button button-primary auth-submit account-field-full" type="submit" disabled={accountSubmitting}>{accountSubmitting ? (accountMode === 'register' ? 'Création du compte…' : 'Connexion…') : accountMode === 'register' ? 'Créer mon compte' : 'Se connecter'}{!accountSubmitting && <FontAwesomeIcon icon={faArrowRight} />}</button>
           </form>
 
@@ -584,7 +584,7 @@ export function AccountPage() {
             <button className="button button-primary auth-submit account-field-full" type="submit" disabled={accountSubmitting}>{accountSubmitting ? 'Mise à jour…' : 'Enregistrer le nouveau mot de passe'}</button>
           </form>}
         </div>
-        <p className="auth-panel-footer">En continuant, vous acceptez les conditions d’utilisation de SokoTN.</p>
+        <p className="auth-panel-footer">En continuant, vous acceptez les <a href="#/legal/conditions" target="_blank" rel="noopener">conditions d’utilisation</a> et la <a href="#/legal/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a> de SokoTN.</p>
       </section>
     </div>
   </div>;

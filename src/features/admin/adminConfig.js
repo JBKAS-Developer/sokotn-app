@@ -137,7 +137,9 @@ export const DEFAULT_SETTINGS = {
   maintenance: { enabled: false, message: 'SokoTN est en cours de maintenance. Revenez dans quelques minutes.' },
   seo: { description: '' },
   signups: { clients: true, sellers: true },
-  moderation: { autoHideStoryReports: 3 }
+  moderation: { autoHideStoryReports: 3 },
+  delivery: { feeFc: 2500 },
+  certification: { minDays: 30, minDeliveredOrders: 10, minBuyers: 5, minRating: 4, minReviews: 3, cooldownDays: 30, maxLostDisputes: 2 }
 };
 
 export function mergeSettings(rows) {

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "android:add": "cap add android",
     "android:sync": "npm run build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "test:db": "node tests/db/run.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.4.3",
+    "@electric-sql/pglite": "^0.6.3",
     "@vitejs/plugin-react": "^5.0.2",
     "vite": "^7.1.3"
   },

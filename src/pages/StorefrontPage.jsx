@@ -24,7 +24,7 @@ const SORTS = [
 
 export function StorefrontPage() {
   const {
-    catalogStatus, certification, databaseShops, followedShops, navigate, openConversation, products, profile, route,
+    appSettings, catalogStatus, certification, databaseShops, followedShops, navigate, openConversation, products, profile, route,
     setAccountView, toggleShopFollow, storefrontEditing, setStorefrontEditing, saveStorefront
   } = useApp();
   const isOwnStore = route.id === profile?.shopId && profile?.type === 'vendeur';
@@ -90,7 +90,7 @@ export function StorefrontPage() {
   const hasMapLocation = [shop.latitude, shop.longitude].every(value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)));
   const services = (shop.services || '').split(/[,\n]/).map(service => service.trim()).filter(Boolean);
   const phone = (shop.phone || '').replace(/\D/g, '');
-  const deliveryZones = Array.isArray(shop.deliveryZones) ? shop.deliveryZones.filter(Boolean) : [];
+  const deliveryFee = Number(appSettings?.delivery?.feeFc ?? 2500);
   const categoryName = CATEGORIES.find(item => item.id === shop.category)?.label
     || MENU_CATEGORIES.find(item => item.shopCategoryId === shop.category)?.label || '';
   const paymentMethods = [shop.acceptsCash !== false && 'Cash à la livraison', shop.acceptsMobileMoney && 'Mobile Money', shop.acceptsCredit && 'Crédit'].filter(Boolean);
@@ -163,7 +163,7 @@ export function StorefrontPage() {
       </section>}
 
       <div className="storefront-trust">
-        <span><FontAwesomeIcon icon={faTruckFast} /><b>Livraison</b><small>{deliveryZones.length ? `${deliveryZones.length} quartier(s) desservi(s)` : shop.location || 'Goma'}</small></span>
+        <span><FontAwesomeIcon icon={faTruckFast} /><b>Livraison</b><small>Partout à Goma · {money(deliveryFee)}</small></span>
         <span><FontAwesomeIcon icon={faMoneyBillWave} /><b>Paiement</b><small>{paymentMethods[0] || 'À convenir'}{paymentMethods.length > 1 ? ` +${paymentMethods.length - 1}` : ''}</small></span>
         <span><FontAwesomeIcon icon={faShieldHalved} /><b>{shop.certified ? 'Certifiée' : 'Vendeur local'}</b><small>{categoryName || 'Boutique SokoTN'}</small></span>
         <span><FontAwesomeIcon icon={faLocationDot} /><b>Adresse</b><small>{shop.address || shop.location || 'Goma'}</small></span>
@@ -197,8 +197,8 @@ export function StorefrontPage() {
           <h2>Conditions de vente</h2>
           <dl className="fact-list">
             <div><dt>Paiement</dt><dd>{paymentMethods.length ? paymentMethods.join(', ') : 'À confirmer avec le vendeur'}</dd></div>
-            <div><dt>Livraison</dt><dd>{shop.deliveryPolicy || 'Délais et frais à confirmer avec le vendeur.'}</dd></div>
-            {deliveryZones.length > 0 && <div><dt>Zones desservies</dt><dd>{deliveryZones.map(zone => typeof zone === 'string' ? zone : `${zone.name}${zone.fee_fc != null ? ` (${money(zone.fee_fc)})` : ''}`).join(', ')}</dd></div>}
+            <div><dt>Livraison</dt><dd>{shop.deliveryPolicy || 'Délais à confirmer avec le vendeur.'}</dd></div>
+            <div><dt>Frais de livraison</dt><dd>{money(deliveryFee)} par commande, partout à Goma</dd></div>
             <div><dt>Données personnelles</dt><dd>{shop.privacyPolicy || 'Seules les informations nécessaires à votre commande sont utilisées.'}</dd></div>
           </dl>
         </div>

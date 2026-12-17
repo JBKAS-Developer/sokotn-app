@@ -36,6 +36,7 @@ import { AppContext } from './app/AppContext.js';
 const AccountPage = lazy(() => import('./pages/AccountPage.jsx').then(module => ({ default: module.AccountPage })));
 const MessagesPage = lazy(() => import('./pages/MessagesPage.jsx').then(module => ({ default: module.MessagesPage })));
 const CartPage = lazy(() => import('./pages/CartPage.jsx').then(module => ({ default: module.CartPage })));
+const LegalPage = lazy(() => import('./pages/LegalPage.jsx').then(module => ({ default: module.LegalPage })));
 const AdminPage = lazy(() => import('./features/admin/AdminPage.jsx').then(module => ({ default: module.AdminPage })));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage.jsx').then(module => ({ default: module.NotificationsPage })));
 const StoryComposer = lazy(() => import('./components/stories/StoryComposer.jsx'));
@@ -2264,6 +2265,7 @@ function App() {
     if (route.page === 'messages') return <MessagesPage />;
     if (route.page === 'boutique') return <StorefrontPage />;
     if (route.page === 'admin') return <AdminPage />;
+    if (route.page === 'legal') return <LegalPage />;
     if (['categorie', 'catalogue', 'recherche'].includes(route.page)) return <ListingPage />;
     return <HomePage />;
   }
@@ -2601,13 +2603,14 @@ function App() {
         <div className="footer-brand"><img src={brandLogo} alt={brandName} /><p>{appSettings.branding.tagline ? `${appSettings.branding.tagline}. ` : ''}Achetez local, faites-vous livrer, payez à la réception.</p></div>
         <nav aria-label="Acheter"><strong>Acheter</strong><a href="#/catalogue">Catalogue</a><a href="#/boutiques">Boutiques</a><a href="#/enregistres">Favoris</a><a href="#/panier">Panier</a></nav>
         <nav aria-label="Vendre"><strong>Vendre</strong><a href="#/compte" onClick={() => { if (!profile) resetAuthForm({ mode: 'register', type: 'vendeur' }); }}>Ouvrir une boutique</a><a href="#/compte">Espace vendeur</a><a href="#/messages">Messagerie</a></nav>
+        <nav aria-label="Informations légales"><strong>Informations</strong><a href="#/legal/conditions">Conditions d’utilisation</a><a href="#/legal/confidentialite">Confidentialité</a><a href="#/legal/litiges">Retours et litiges</a></nav>
         <address><strong>Nous trouver</strong><span>Mabanga Nord, Osso 2, n° 226</span><span>Rue Maman Gouverneur</span><span>Goma, RDC</span>{support.email && <a href={`mailto:${support.email}`}>{support.email}</a>}{support.phone && <a href={`tel:${support.phone.replace(/\s+/g, '')}`}>{support.phone}</a>}{support.whatsapp && <a href={`https://wa.me/${support.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp : {support.whatsapp}</a>}</address>
       </div>
       <div className="page-container footer-bottom"><span>© {new Date().getFullYear()} {brandName}. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
     </footer>}
     {!isAuthenticationPage && !adminChrome && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className={`mobile-nav-icon${item.id === 'compte' && avatarImage && !profileAvatarFailed ? ' has-avatar' : ''}`}>{item.id === 'compte' && avatarImage && !profileAvatarFailed ? <img className="mobile-nav-avatar" src={avatarImage} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {<SelectedProductDialog />}
-    {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier', 'admin'].includes(route.page) && <BuyerAssistant />}
+    {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier', 'admin', 'legal'].includes(route.page) && <BuyerAssistant />}
     {storyComposerOpen && profile?.type === 'vendeur' && <Suspense fallback={null}><StoryComposer
       products={databaseProducts.filter(item => item.shopId === profile.shopId)}
       busy={storyPublishing}

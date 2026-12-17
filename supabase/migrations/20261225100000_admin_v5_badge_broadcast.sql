@@ -93,7 +93,7 @@ revoke execute on function public.notify_super_admins() from public, anon, authe
 
 -- Les anciennes notifications « bruit » disparaissent.
 delete from public.notifications
-where kind = 'admin' and not public.admin_event_notifies(coalesce(details ->> 'eventType', ''));
+where kind = 'admin' and details ? 'eventType' and not public.admin_event_notifies(details ->> 'eventType');
 
 -- ---------------------------------------------------------------------
 -- 3. Badge « Certifiée »

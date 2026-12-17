@@ -15,7 +15,7 @@ export default function AdminSettings({ section }) {
 const COLORS = ['#d71f2b', '#e4572e', '#f59e0b', '#16a34a', '#0d9488', '#2563eb', '#7c3aed', '#db2777', '#111827'];
 
 function SettingsForm() {
-  const { profile, setNotice, setAppSettings } = useApp();
+  const { adminAccess, profile, setNotice, setAppSettings } = useApp();
   const [settings, setSettings] = useState(null);
   const [saved, setSaved] = useState(null);
   const [error, setError] = useState('');
@@ -77,7 +77,8 @@ function SettingsForm() {
     } catch (issue) { setNotice(issue.message); } finally { setBusy(false); }
   }
 
-  const { branding, announcement, support, maintenance, seo, signups, moderation } = settings;
+  const { branding, announcement, support, maintenance, seo, signups, moderation, delivery, certification } = settings;
+  const setNumber = (group, key) => event => set(group, key, Number(event.target.value));
   return <form className="admin-settings" onSubmit={save}>
     {dialog}
     <SectionHeader title="Paramètres de l’application" description="Ce que voient les utilisateurs (nom, logo, couleur, annonces, contacts) et les réglages cachés (inscriptions, modération, maintenance)." />
@@ -122,6 +123,26 @@ function SettingsForm() {
       </div>
       <label>Description pour Google et le partage de liens<textarea rows={2} maxLength={300} value={seo.description} onChange={event => set('seo', 'description', event.target.value)} /></label>
     </fieldset>
+
+    <fieldset className="admin-card admin-fieldset">
+      <legend>Livraison</legend>
+      <label className="admin-inline-number">Frais de livraison par commande, partout à Goma<input type="number" min={0} max={100000} step={100} value={delivery.feeFc} onChange={setNumber('delivery', 'feeFc')} /> FC</label>
+      <p className="admin-hint">Le nouveau montant s’applique aux commandes passées après l’enregistrement.</p>
+    </fieldset>
+
+    {adminAccess?.isSuper && <fieldset className="admin-card admin-fieldset">
+      <legend>Conditions du badge « Certifiée »</legend>
+      <div className="admin-form-grid three">
+        <label>Ancienneté minimale (jours)<input type="number" min={0} max={365} value={certification.minDays} onChange={setNumber('certification', 'minDays')} /></label>
+        <label>Commandes livrées<input type="number" min={0} max={1000} value={certification.minDeliveredOrders} onChange={setNumber('certification', 'minDeliveredOrders')} /></label>
+        <label>Clients différents<input type="number" min={0} max={1000} value={certification.minBuyers} onChange={setNumber('certification', 'minBuyers')} /></label>
+        <label>Note minimale (sur 5)<input type="number" min={0} max={5} step={0.1} value={certification.minRating} onChange={setNumber('certification', 'minRating')} /></label>
+        <label>Nombre d’avis minimum<input type="number" min={0} max={1000} value={certification.minReviews} onChange={setNumber('certification', 'minReviews')} /></label>
+        <label>Attente après un refus (jours)<input type="number" min={0} max={365} value={certification.cooldownDays} onChange={setNumber('certification', 'cooldownDays')} /></label>
+        <label>Litiges perdus avant retrait (90 j)<input type="number" min={1} max={20} value={certification.maxLostDisputes} onChange={setNumber('certification', 'maxLostDisputes')} /></label>
+      </div>
+      <p className="admin-hint">Réservé au super administrateur. Les vendeurs voient ces conditions dans leur espace avant de demander le badge.</p>
+    </fieldset>}
 
     <fieldset className="admin-card admin-fieldset">
       <legend>Réglages cachés aux utilisateurs</legend>
