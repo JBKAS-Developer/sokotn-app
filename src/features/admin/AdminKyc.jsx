@@ -66,8 +66,31 @@ export default function AdminKyc({ onChange }) {
   </>;
 }
 
+const REVIEW_CHECKS = [
+  ['identity', 'Le nom sur la pièce correspond au titulaire du compte et au compte Mobile Money.'],
+  ['selfie', 'Le visage du selfie est celui de la pièce ; la pièce est lisible et originale (pas de capture ni de photocopie).'],
+  ['activity', 'La photo de l’activité montre un vrai commerce, cohérent avec les produits publiés.'],
+  ['momo', 'Le numéro Mobile Money est au nom du vendeur.'],
+  ['call', 'J’ai appelé le vendeur (et la personne de référence si elle est indiquée) pour confirmer l’activité.']
+];
+
+function useCertificationChecks(shopId) {
+  const [checks, setChecks] = useState(null);
+  useEffect(() => {
+    let active = true;
+    rpc('admin_certification_checks', { p_shop: shopId }).then(data => { if (active) setChecks(data || []); }).catch(() => { if (active) setChecks([]); });
+    return () => { active = false; };
+  }, [shopId]);
+  return checks;
+}
+
 function KycModal({ request, onClose, onDone, onView }) {
-  const { navigate, openStore, setNotice } = useApp();
+  const { adminAccess, navigate, openStore, setNotice } = useApp();
+  const isSuper = Boolean(adminAccess?.isSuper);
+  const eligibility = useCertificationChecks(request.shop_id);
+  const [ticked, setTicked] = useState(() => new Set());
+  const allTicked = REVIEW_CHECKS.every(([id]) => ticked.has(id));
+  const eligible = eligibility ? eligibility.filter(item => item.id !== 'cooldown').every(item => item.ok) : false;
   const urls = useSignedDocuments(request.document_paths);
   const [busy, setBusy] = useState(false);
   const [dialog, confirm] = useConfirm();
@@ -80,8 +103,19 @@ function KycModal({ request, onClose, onDone, onView }) {
     if (note === null) return;
     setBusy(true);
     try {
-      await rpc('admin_review_certification', { p_request: request.id, p_approve: approve, p_note: note });
+      await rpc('admin_review_certification', { p_request: request.id, p_approve: approve, p_note: note, p_checks: approve ? [...ticked] : [] });
       setNotice(approve ? 'KYC accepté : le vendeur a été prévenu.' : 'KYC refusé : le vendeur a été prévenu.');
+      onDone();
+    } catch (issue) { setNotice(issue.message); } finally { setBusy(false); }
+  }
+
+  async function revoke() {
+    const reason = await confirm({ title: `Retirer le badge de « ${request.shop_name} » ?`, message: 'Le badge disparaît immédiatement de la vitrine et des produits. Le vendeur est prévenu.', reason: true, reasonRequired: true, reasonMin: 5, reasonLabel: 'Motif (envoyé au vendeur)', confirmLabel: 'Retirer le badge', danger: true });
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      await rpc('admin_revoke_certification', { p_shop: request.shop_id, p_reason: reason });
+      setNotice('Badge retiré.');
       onDone();
     } catch (issue) { setNotice(issue.message); } finally { setBusy(false); }
   }
@@ -100,8 +134,8 @@ function KycModal({ request, onClose, onDone, onView }) {
     <button className="button button-ghost" type="button" onClick={() => navigate(`#/admin/utilisateurs/${request.owner_id}`)}>Fiche du vendeur</button>
     {request.status === 'review' ? <>
       <button className="button button-outline danger-text" type="button" disabled={busy} onClick={() => decide(false)}><FontAwesomeIcon icon={faXmark} /> Refuser</button>
-      <button className="button button-primary" type="button" disabled={busy} onClick={() => decide(true)}><FontAwesomeIcon icon={faCircleCheck} /> Accepter</button>
-    </> : <button className="button button-outline" type="button" disabled={busy} onClick={resend}><FontAwesomeIcon icon={faEnvelope} /> Renvoyer l’e-mail</button>}
+      <button className="button button-primary" type="button" disabled={busy || !isSuper || !allTicked || !eligible} title={!isSuper ? 'Réservé au super administrateur' : !eligible ? 'La boutique ne remplit pas les conditions' : !allTicked ? 'Cochez tous les points de contrôle' : undefined} onClick={() => decide(true)}><FontAwesomeIcon icon={faCircleCheck} /> Attribuer le badge</button>
+    </> : <>{request.status === 'approved' && isSuper && <button className="button button-outline danger-text" type="button" disabled={busy} onClick={revoke}>Retirer le badge</button>}<button className="button button-outline" type="button" disabled={busy} onClick={resend}><FontAwesomeIcon icon={faEnvelope} /> Renvoyer l’e-mail</button></>}
   </>;
 
   return <>
@@ -134,15 +168,15 @@ function KycModal({ request, onClose, onDone, onView }) {
           </figure>;
         }) : <p className="admin-hint">Aucun document joint.</p>}
       </div>
+      <h4>Conditions du badge</h4>
+      {!eligibility ? <p className="admin-hint">Vérification des conditions…</p> : <ul className="admin-eligibility">{eligibility.map(item => <li key={item.id} className={item.ok ? 'is-ok' : 'is-ko'}>
+        <FontAwesomeIcon icon={item.ok ? faCircleCheck : faXmark} /><span>{item.label}</span><small>{item.value}</small>
+      </li>)}</ul>}
       {request.status === 'review' && <div className="admin-kyc-checklist">
-        <h4>À vérifier avant d’accepter</h4>
-        <ul>
-          <li>Le nom sur la pièce correspond au titulaire du compte{request.details?.momoName ? ' et au nom du compte Mobile Money' : ''}.</li>
-          <li>Le visage du selfie est celui de la pièce, et la pièce est lisible (pas de capture d’écran ni de photocopie floue).</li>
-          <li>La photo de l’activité montre un vrai commerce (boutique, étal, stock) cohérent avec les produits publiés.</li>
-          {request.details?.referencePhone && <li>Appelez la personne de référence pour confirmer l’activité.</li>}
-          <li>En cas de doute, écrivez au vendeur depuis la messagerie avant de décider.</li>
-        </ul>
+        <h4>Contrôle obligatoire avant d’attribuer le badge</h4>
+        {REVIEW_CHECKS.map(([id, text]) => <label key={id} className="admin-check"><input type="checkbox" checked={ticked.has(id)} onChange={event => setTicked(current => { const next = new Set(current); if (event.target.checked) next.add(id); else next.delete(id); return next; })} />{text}</label>)}
+        {request.details?.referencePhone && <p className="admin-hint">Personne de référence : {request.details.referenceName} · <a href={`tel:${request.details.referencePhone}`}>{request.details.referencePhone}</a></p>}
+        {!isSuper && <p className="admin-hint">Seul le super administrateur peut attribuer le badge. Vous pouvez refuser la demande avec un motif, ou laisser le dossier en attente.</p>}
       </div>}
       {request.status !== 'review' && <div className="admin-kyc-decision">
         <p><strong>{request.status === 'approved' ? 'Acceptée' : 'Refusée'}</strong> {request.reviewer_name ? `par ${request.reviewer_name} ` : ''}le {formatDateTime(request.reviewed_at)}</p>

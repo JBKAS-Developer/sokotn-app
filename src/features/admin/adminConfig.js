@@ -45,7 +45,16 @@ export const ADMIN_SECTIONS = [
   { id: 'audit', label: 'Journal d’audit', icon: 'clipboard', permission: 'audit.view' }
 ];
 
-// Familles d'événements de l'activité en direct (pour filtrer et mettre en sourdine).
+// Événements qui méritent une notification à l'équipe (les autres restent dans l'activité).
+export const NOTIFIED_EVENTS = [
+  { id: 'certification.requested', label: 'Demandes de badge à examiner' },
+  { id: 'return.escalated', label: 'Litiges à arbitrer' },
+  { id: 'payout.requested', label: 'Demandes de retrait' },
+  { id: 'story.reported', label: 'Stories signalées' },
+  { id: 'shop.created', label: 'Nouvelles boutiques' }
+];
+
+// Familles d'événements de l'activité en direct (pour filtrer).
 export const EVENT_FAMILIES = [
   { id: 'user.signup', label: 'Inscriptions' },
   { id: 'user.login', label: 'Connexions' },

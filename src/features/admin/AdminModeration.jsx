@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { ORDER_STATUS, formatDate, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Facts, FilterChips, Modal, Pager, SectionHeader, StateBlock, rpc, useConfirm, useDebounced, useRpc } from './adminKit.jsx';
@@ -546,37 +546,104 @@ function PayoutModal({ item, can, onClose, onDone }) {
 }
 
 /* ---------------------------- Annonces ---------------------------- */
+const AUDIENCES = [
+  { id: 'all', label: 'Tout le monde', hint: 'Tous les comptes actifs' },
+  { id: 'clients', label: 'Clients', hint: 'Comptes acheteurs' },
+  { id: 'sellers', label: 'Vendeurs', hint: 'Toutes les boutiques' },
+  { id: 'sellers_uncertified', label: 'Vendeurs sans badge', hint: 'Boutiques non certifiées' },
+  { id: 'sellers_certified', label: 'Vendeurs certifiés', hint: 'Boutiques avec le badge' },
+  { id: 'sellers_kyc_pending', label: 'Badge en examen', hint: 'Dossier KYC envoyé' },
+  { id: 'sellers_no_products', label: 'Boutiques vides', hint: 'Aucun produit en ligne' },
+  { id: 'inactive', label: 'Comptes inactifs', hint: 'Pas venus depuis 30 jours' },
+  { id: 'team', label: 'Équipe', hint: 'Membres de l’administration' }
+];
+const EMAIL_STATUS = {
+  none: ['Application seulement', ''], queued: ['E-mails en file', 'status-pending'], sending: ['Envoi en cours', 'status-pending'],
+  sent: ['E-mails envoyés', 'status-delivered'], partial: ['Envoi partiel', 'status-pending'], failed: ['Échec des e-mails', 'status-cancelled'],
+  not_configured: ['E-mail non configuré', 'status-cancelled']
+};
+
 function BroadcastSection() {
   const [audience, setAudience] = useState('all');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [link, setLink] = useState('');
+  const [email, setEmail] = useState(false);
   const [dialog, confirm] = useConfirm();
   const [busy, run] = useAction();
   const { setNotice } = useApp();
-  const audiences = { all: 'tous les utilisateurs', client: 'tous les clients', vendeur: 'toutes les boutiques' };
+  const counts = useRpc('admin_broadcast_audiences', {}, []);
+  const history = useRpc('admin_list_broadcasts', { p_limit: 50 }, []);
+  const [selected, setSelected] = useState(null);
+  const target = AUDIENCES.find(item => item.id === audience);
+  const count = counts.data?.[audience];
 
   async function send(event) {
     event.preventDefault();
-    const ok = await confirm({ title: `Envoyer à ${audiences[audience]} ?`, message: 'Chaque personne recevra une notification dans l’application et, si elle les a activées, une notification push sur son téléphone.', confirmLabel: 'Envoyer' });
+    const ok = await confirm({
+      title: `Envoyer à « ${target.label} » ?`,
+      message: `${count ?? '?'} personne${count > 1 ? 's' : ''} recevr${count > 1 ? 'ont' : 'a'} une notification dans l’application${email ? ' et un e-mail' : ''}. Cet envoi ne peut pas être annulé.`,
+      confirmLabel: 'Envoyer'
+    });
     if (ok === null) return;
     await run(async () => {
-      const count = await rpc('admin_broadcast', { p_audience: audience, p_title: title, p_body: body });
-      setNotice(`Annonce envoyée à ${count} personne${count > 1 ? 's' : ''}.`);
-      setTitle('');
-      setBody('');
+      const result = await rpc('admin_broadcast', { p_audience: audience, p_title: title, p_body: body, p_link: link.trim(), p_email: email });
+      setNotice(`Annonce envoyée à ${result.recipients} personne${result.recipients > 1 ? 's' : ''}${email ? ' · e-mails en cours d’envoi' : ''}.`);
+      setTitle(''); setBody(''); setLink(''); setEmail(false);
+      void history.reload();
+      window.setTimeout(() => void history.reload(), 8000);
     });
   }
 
+  const columns = [
+    { label: 'Annonce', className: 'admin-col-text', render: item => <span className="admin-cell-stack"><strong className="admin-plain">{item.title}</strong><small>{item.body || '—'}</small></span> },
+    { label: 'Public', render: item => AUDIENCES.find(a => a.id === item.audience)?.label || item.audience },
+    { label: 'Destinataires', render: item => item.recipients },
+    { label: 'E-mail', render: item => { const [l, tone] = EMAIL_STATUS[item.email_status] || [item.email_status, '']; return <Pill tone={tone}>{l}{item.send_email && item.emails_sent ? ` · ${item.emails_sent}` : ''}</Pill>; } },
+    { label: 'Envoyée', render: item => formatDate(item.created_at) }
+  ];
+
   return <>
     {dialog}
-    <SectionHeader title="Annonces" description="Envoyez une notification à toute la communauté SokoTN : nouveautés, promotions, informations importantes." />
-    <form className="admin-card admin-form" onSubmit={send}>
-      <fieldset className="admin-radio-row"><legend>Destinataires</legend>{Object.entries({ all: 'Tout le monde', client: 'Clients', vendeur: 'Boutiques' }).map(([id, label]) => <label key={id} className="admin-check"><input type="radio" name="audience" checked={audience === id} onChange={() => setAudience(id)} />{label}</label>)}</fieldset>
-      <label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required minLength={3} placeholder="Ex. : Livraison gratuite ce week-end" /></label>
-      <label>Message<textarea value={body} onChange={event => setBody(event.target.value)} maxLength={1000} rows={4} placeholder="Détaillez votre annonce…" /></label>
-      <div className="admin-preview"><small>Aperçu de la notification</small><div><strong>{title || 'Titre de l’annonce'}</strong><p>{body || 'Votre message apparaîtra ici.'}</p></div></div>
-      <button className="button button-primary" type="submit" disabled={busy || title.trim().length < 3}>{busy ? 'Envoi…' : 'Envoyer l’annonce'}</button>
-    </form>
+    <SectionHeader title="Annonces" description="Prévenez toute la communauté ou un groupe précis, par notification dans l’application et, si vous le souhaitez, par e-mail." />
+    <div className="admin-broadcast">
+      <form className="admin-card admin-form" onSubmit={send}>
+        <fieldset className="admin-audiences"><legend>Destinataires</legend>
+          {AUDIENCES.map(item => <label key={item.id} className={audience === item.id ? 'is-active' : ''}>
+            <input type="radio" name="audience" checked={audience === item.id} onChange={() => setAudience(item.id)} />
+            <strong>{item.label}</strong><small>{item.hint}</small>
+            <b>{counts.data ? counts.data[item.id] ?? 0 : '…'}</b>
+          </label>)}
+        </fieldset>
+        <label>Titre<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} required minLength={3} placeholder="Ex. : Livraison gratuite ce week-end" /></label>
+        <label>Message<textarea value={body} onChange={event => setBody(event.target.value)} maxLength={2000} rows={5} placeholder="Détaillez votre annonce. Laissez une ligne vide pour changer de paragraphe dans l’e-mail." /></label>
+        <label>Lien (facultatif)<input value={link} onChange={event => setLink(event.target.value)} maxLength={300} placeholder="#/compte ou https://…" /></label>
+        <label className="admin-switch-row"><input type="checkbox" checked={email} onChange={event => setEmail(event.target.checked)} /><span><strong>Envoyer aussi par e-mail</strong><small>Chaque destinataire reçoit l’annonce dans sa boîte mail, à son nom.</small></span></label>
+        <div className="admin-form-foot">
+          <small>{count != null ? `${count} destinataire${count > 1 ? 's' : ''}` : 'Calcul…'}</small>
+          <button className="button button-primary" type="submit" disabled={busy || title.trim().length < 3 || !count}>{busy ? 'Envoi…' : 'Envoyer l’annonce'}</button>
+        </div>
+      </form>
+      <aside className="admin-card admin-preview-card">
+        <small>Aperçu de la notification</small>
+        <div className="admin-preview-notif"><span><FontAwesomeIcon icon={faBullhorn} /></span><div><strong>{title || 'Titre de l’annonce'}</strong><p>{body || 'Votre message apparaîtra ici.'}</p></div></div>
+        {email && <><small>Aperçu de l’e-mail</small>
+          <div className="admin-preview-mail"><header>SokoTN</header><div><h5>{title || 'Titre de l’annonce'}</h5><p>Bonjour Amani,</p>{(body || 'Votre message apparaîtra ici.').split(/\n{2,}/).map((part, index) => <p key={index}>{part}</p>)}<span className="admin-preview-button">Ouvrir SokoTN</span></div></div></>}
+      </aside>
+    </div>
+    <h3 className="admin-subtitle">Annonces envoyées</h3>
+    <StateBlock loading={history.loading && !history.data} error={history.error} empty={!history.loading && !history.error && !(history.data || []).length} emptyText="Aucune annonce pour le moment." onRetry={history.reload} />
+    {(history.data || []).length > 0 && <DataTable columns={columns} rows={history.data} onOpen={setSelected} />}
+    {selected && <Modal title={selected.title} subtitle={`${AUDIENCES.find(a => a.id === selected.audience)?.label || selected.audience} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
+      <Facts items={[
+        ['Envoyée par', selected.author_name || '—'],
+        ['Destinataires', String(selected.recipients)],
+        ['E-mail', selected.send_email ? `${(EMAIL_STATUS[selected.email_status] || [selected.email_status])[0]} · ${selected.emails_sent} envoyé(s)${selected.emails_failed ? `, ${selected.emails_failed} échec(s)` : ''}` : 'Non'],
+        ['Lien', selected.link || '—']
+      ]} />
+      {selected.body && <p className="admin-quote">{selected.body}</p>}
+      {selected.email_status === 'not_configured' && <p className="admin-hint">Les e-mails ne partent pas : configurez SMTP_USER et SMTP_PASS (ou Resend) dans les secrets Supabase.</p>}
+    </Modal>}
   </>;
 }
 

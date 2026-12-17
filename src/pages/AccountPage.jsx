@@ -12,6 +12,7 @@ import KycUploads from '../components/auth/KycUploads.jsx';
 import SellerReviews from '../features/reviews/SellerReviews.jsx';
 import SellerDashboard, { useSellerDashboard } from '../features/seller/SellerDashboard.jsx';
 import DisputeCenter from '../features/disputes/DisputeCenter.jsx';
+import CertificationEligibility from '../features/seller/CertificationEligibility.jsx';
 import { AddressBook, CouponWallet, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
 import logo from '../assets/sokotn-logo.png';
 import { useApp } from '../app/AppContext.js';
@@ -454,15 +455,15 @@ export function AccountPage() {
             <div className="seller-content-head"><div><p className="eyebrow">Confiance</p><h1>Certification de la boutique</h1></div></div>
             <section className="card certification-card">
               <div className={`certification-status is-${certification}`}><FontAwesomeIcon icon={certification === 'certified' ? faCircleCheck : faIdCard} /><div><strong>{certificationLabel}</strong><small>Les justificatifs sont transmis dans un espace privé et examinés par l’équipe SokoTN.</small></div></div>
-              {certification !== 'certified' && <form className="stack" onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}>
+              {certification !== 'certified' && <CertificationEligibility status={certification}>{() => <form className="stack" onSubmit={event => submitCertification(event, { supabase, profile, setNotice, setCertification, setProfile })}>
                 <div className="kyc-intro">
                   <strong>Pourquoi se faire certifier ?</strong>
-                  <p>Le badge « Certifiée » montre aux clients que SokoTN a vérifié votre identité et votre activité. Pas besoin de RCCM ni de patente : une pièce d’identité courante suffit, avec une photo de votre activité.</p>
+                  <p>Le badge « Certifiée » montre aux clients que SokoTN a vérifié votre identité, votre activité et votre sérieux. Pas besoin de RCCM ni de patente : une pièce d’identité courante suffit. L’équipe vous appellera avant de décider.</p>
                 </div>
                 <KycUploads defaults={{ phone: profile.phone, name: profile.name }} />
                 <label>N° RCCM ou Id. Nat. <small className="muted-text">(facultatif)</small><input name="businessId" defaultValue={profile.shopBusinessId || ''} placeholder="Seulement si votre activité est enregistrée" /></label>
                 <button className="button button-primary" type="submit" disabled={certification === 'review'}>{certification === 'review' ? 'Examen en cours' : certification === 'rejected' ? 'Renvoyer les justificatifs' : 'Envoyer le dossier'}</button>
-              </form>}
+              </form>}</CertificationEligibility>}
             </section>
           </>}
 

@@ -7,7 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { supabase } from '../../lib/supabase.js';
-import { ADMIN_SECTIONS, EVENT_FAMILIES, formatFc, timeAgo } from './adminConfig.js';
+import { ADMIN_SECTIONS, EVENT_FAMILIES, NOTIFIED_EVENTS, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Modal, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
 import { fullDate } from '../../lib/dates.js';
 import { SellerBadge } from '../../components/SellerMark.jsx';
@@ -80,22 +80,29 @@ export function AdminPage() {
   </nav>;
 
   return <div className={`admin-shell${menuOpen ? ' is-menu-open' : ''}`}>
-    <div className="admin-topbar">
-      <button className="admin-menu-button" type="button" aria-expanded={menuOpen} aria-controls="admin-sidebar" onClick={() => setMenuOpen(open => !open)}>
-        <FontAwesomeIcon icon={menuOpen ? faXmark : faBars} /> <span>Menu</span>
-      </button>
-      <div className="admin-topbar-title"><small>Administration</small><strong>{current.label}</strong></div>
-      <button className="admin-topbar-bell" type="button" aria-label={`Mes notifications${unreadAdmin ? `, ${unreadAdmin} non lues` : ''}`} onClick={() => go('notifications')}><FontAwesomeIcon icon={faBell} />{unreadAdmin > 0 && <b>{unreadAdmin > 9 ? '9+' : unreadAdmin}</b>}</button>
-    </div>
-    <button className="admin-scrim" type="button" tabIndex={menuOpen ? 0 : -1} aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
     <aside id="admin-sidebar" className="admin-sidebar" aria-label="Menu de l’administration">
-      <div className="admin-identity">
-        <Avatar src={profile.profilePhoto || profile.shopLogo} name={profile.name} size={42} />
-        <div><strong>{profile.name || 'Administrateur'}</strong><small className={adminAccess.isSuper ? 'is-super' : ''}>{adminAccess.roleLabel}</small></div>
-      </div>
+      <div className="admin-brand"><span className="admin-brand-mark">S</span><div><strong>SokoTN</strong><small>Console d’administration</small></div>
+        <button className="admin-sidebar-close" type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)}><FontAwesomeIcon icon={faXmark} /></button></div>
       {menu}
-      <button className="admin-exit" type="button" onClick={() => navigate('#/')}><FontAwesomeIcon icon={faArrowLeft} /> Retour à l’application</button>
+      <div className="admin-sidebar-foot">
+        <div className="admin-identity">
+          <Avatar src={profile.profilePhoto || profile.shopLogo} name={profile.name} size={36} />
+          <div><strong>{profile.name || 'Administrateur'}</strong><small className={adminAccess.isSuper ? 'is-super' : ''}>{adminAccess.roleLabel}</small></div>
+        </div>
+        <button className="admin-exit" type="button" onClick={() => navigate('#/')}><FontAwesomeIcon icon={faArrowLeft} /> Retour au site</button>
+      </div>
     </aside>
+    <button className="admin-scrim" type="button" tabIndex={menuOpen ? 0 : -1} aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />
+    <div className="admin-main">
+      <header className="admin-topbar">
+        <button className="admin-menu-button" type="button" aria-expanded={menuOpen} aria-controls="admin-sidebar" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(open => !open)}>
+          <FontAwesomeIcon icon={faBars} />
+        </button>
+        <div className="admin-topbar-title"><small>Administration</small><strong>{current.label}</strong></div>
+        <a className="admin-topbar-link" href="#/"><FontAwesomeIcon icon={faArrowLeft} /> <span>Voir le site</span></a>
+        <button className="admin-topbar-bell" type="button" aria-label={`Mes notifications${unreadAdmin ? `, ${unreadAdmin} non lues` : ''}`} onClick={() => go('notifications')}><FontAwesomeIcon icon={faBell} />{unreadAdmin > 0 && <b>{unreadAdmin > 9 ? '9+' : unreadAdmin}</b>}</button>
+        <span className="admin-topbar-user"><Avatar src={profile.profilePhoto || profile.shopLogo} name={profile.name} size={34} /></span>
+      </header>
     <section className="admin-content">
       <Suspense fallback={<StateBlock loading />}>
         {current.id === 'tableau' && <AdminDashboard go={go} can={can} />}
@@ -107,6 +114,7 @@ export function AdminPage() {
         {['parametres', 'audit'].includes(current.id) && <AdminSettings section={current.id} />}
       </Suspense>
     </section>
+    </div>
   </div>;
 }
 
@@ -255,14 +263,14 @@ function AdminActivity({ isSuper }) {
   ];
 
   return <>
-    <SectionHeader title="Activité en direct" description={isSuper ? 'Chaque action des utilisateurs apparaît ici et vous est notifiée (sauf les types que vous mettez en sourdine). Touchez une ligne pour voir le détail.' : 'Chaque action des utilisateurs apparaît ici en temps réel. Touchez une ligne pour voir le détail.'}>
+    <SectionHeader title="Activité en direct" description={isSuper ? 'Chaque action des utilisateurs apparaît ici. Seules les actions qui demandent une intervention vous sont notifiées. Touchez une ligne pour voir le détail.' : 'Chaque action des utilisateurs apparaît ici en temps réel. Touchez une ligne pour voir le détail.'}>
       <span className={`admin-live${live ? ' is-on' : ''}`}><FontAwesomeIcon icon={faCircle} /> {live ? 'En direct' : 'Connexion…'}</span>
       <button className="button button-outline button-sm" type="button" onClick={() => setMutedOpen(open => !open)}><FontAwesomeIcon icon={faBellSlash} /> Notifications</button>
     </SectionHeader>
     {mutedOpen && <div className="admin-card admin-muted">
       <h3>Quelles actions doivent vous être notifiées ?</h3>
-      <p>{isSuper ? 'Par défaut, vous recevez une notification pour chaque action, sans exception.' : 'Vous recevez les notifications liées à votre rôle.'} Décochez les types trop fréquents : ils restent visibles ici.</p>
-      <div className="admin-muted-grid">{EVENT_FAMILIES.map(item => <label key={item.id} className="admin-check"><input type="checkbox" checked={!muted.has(item.id)} onChange={event => setMuted(current => { const next = new Set(current); if (event.target.checked) next.delete(item.id); else next.add(item.id); return next; })} />{item.label}</label>)}</div>
+      <p>Vous n’êtes notifié que des actions qui demandent une intervention{isSuper ? '' : ' liée à votre rôle'}. Décochez celles que vous ne voulez pas recevoir : elles restent visibles ici.</p>
+      <div className="admin-muted-grid">{NOTIFIED_EVENTS.map(item => <label key={item.id} className="admin-check"><input type="checkbox" checked={!muted.has(item.id)} onChange={event => setMuted(current => { const next = new Set(current); if (event.target.checked) next.delete(item.id); else next.add(item.id); return next; })} />{item.label}</label>)}</div>
       <div className="button-row"><button className="button button-primary button-sm" type="button" disabled={savingMuted} onClick={saveMuted}>{savingMuted ? 'Enregistrement…' : 'Enregistrer'}</button><button className="button button-ghost button-sm" type="button" onClick={() => setMuted(new Set())}>Tout activer</button></div>
     </div>}
     <div className="admin-chips">{families.map(item => <button key={item.id} type="button" className={family === item.id ? 'is-active' : ''} onClick={() => setFamily(item.id)}>{item.label}</button>)}</div>

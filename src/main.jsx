@@ -2291,6 +2291,8 @@ function App() {
   const announcement = appSettings.announcement;
   const support = appSettings.support;
   const isAdminPage = route.page === 'admin';
+  // La console d'administration a sa propre interface, sans l'en-tête de la boutique.
+  const adminChrome = isAdminPage && Boolean(adminAccess);
 
   const appContext = {
     accountMode,
@@ -2560,10 +2562,10 @@ function App() {
 
   return <AppContext.Provider value={appContext}><>
     <a className="skip-link" href="#main-content">Aller au contenu</a>
-    {!isAuthenticationPage && announcement.enabled && announcement.text && (announcement.link
+    {!isAuthenticationPage && !adminChrome && announcement.enabled && announcement.text && (announcement.link
       ? <a className="app-announcement" href={announcement.link} {...(/^https?:/.test(announcement.link) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{announcement.text}</a>
       : <div className="app-announcement" role="note">{announcement.text}</div>)}
-    {!isAuthenticationPage && <header className="app-header">
+    {!isAuthenticationPage && !adminChrome && <header className="app-header">
       <div className={`header-main page-container${showSearch ? '' : ' no-search'}`}>
         <div className="header-brand">
           <button className="icon-button header-menu" type="button" aria-label="Ouvrir le menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><FontAwesomeIcon icon={faBars} /></button>
@@ -2593,7 +2595,7 @@ function App() {
     </header>}
 
     {!isAuthenticationPage && <CategoryDrawer />}
-    <main id="main-content" className={isAuthenticationPage ? 'auth-main' : 'app-main'}><Suspense fallback={<PageLoader />}>{MainContent()}</Suspense></main>
+    <main id="main-content" className={isAuthenticationPage ? 'auth-main' : adminChrome ? 'admin-app-main' : 'app-main'}><Suspense fallback={<PageLoader />}>{MainContent()}</Suspense></main>
     {!isAuthenticationPage && !isAdminPage && <footer className="site-footer">
       <div className="page-container footer-grid">
         <div className="footer-brand"><img src={brandLogo} alt={brandName} /><p>{appSettings.branding.tagline ? `${appSettings.branding.tagline}. ` : ''}Achetez local, faites-vous livrer, payez à la réception.</p></div>
@@ -2603,7 +2605,7 @@ function App() {
       </div>
       <div className="page-container footer-bottom"><span>© {new Date().getFullYear()} {brandName}. Tous droits réservés.</span><span>Projet pour TSK Company · Conception et réalisation : Aurcops</span></div>
     </footer>}
-    {!isAuthenticationPage && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className={`mobile-nav-icon${item.id === 'compte' && avatarImage && !profileAvatarFailed ? ' has-avatar' : ''}`}>{item.id === 'compte' && avatarImage && !profileAvatarFailed ? <img className="mobile-nav-avatar" src={avatarImage} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
+    {!isAuthenticationPage && !adminChrome && <nav className="mobile-nav" aria-label="Navigation mobile">{navItems.map(item => <a key={item.id} className={isNavItemActive(item) ? 'is-active' : ''} href={item.href}><span className={`mobile-nav-icon${item.id === 'compte' && avatarImage && !profileAvatarFailed ? ' has-avatar' : ''}`}>{item.id === 'compte' && avatarImage && !profileAvatarFailed ? <img className="mobile-nav-avatar" src={avatarImage} alt="" /> : <FontAwesomeIcon icon={item.icon} />}{item.id === 'panier' && cartCount > 0 && <b className="header-badge">{cartCount}</b>}{item.id === 'messages' && unreadMessageCount > 0 && <b className="header-badge">{unreadMessageCount}</b>}</span><small>{item.label}</small></a>)}</nav>}
     {<SelectedProductDialog />}
     {!isAuthenticationPage && !['compte', 'messages', 'boutique', 'panier', 'admin'].includes(route.page) && <BuyerAssistant />}
     {storyComposerOpen && profile?.type === 'vendeur' && <Suspense fallback={null}><StoryComposer
