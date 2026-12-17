@@ -752,3 +752,40 @@ svg.list-row-icon { padding: 10px; box-sizing: border-box; }
   .site-header, .site-footer, .mobile-nav, .legal-tabs, .legal-print, .legal-toc, .announcement-bar { display: none !important; }
   .legal-doc { border: 0; padding: 0; }
 }
+
+/* Sécurité : codes, double authentification */
+.security-code-input { width: 100%; min-height: 56px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 26px; font-weight: 700; letter-spacing: .45em; text-align: center; font-variant-numeric: tabular-nums; }
+.security-code-input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }
+.security-code-intro { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 1.5; }
+.security-code-intro p { margin: 0; }
+.security-code-icon { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); font-size: 18px; }
+.security-code-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.security-code-actions .auth-vendor-link:disabled { opacity: .55; cursor: default; }
+.security-error { margin: 0; color: #b42318; font-size: 13px; font-weight: 600; }
+.mfa-gate { display: grid; place-items: center; min-height: 60vh; padding-block: 32px; }
+.mfa-gate-card { display: grid; justify-items: center; gap: 14px; width: 100%; max-width: 420px; padding: 32px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); text-align: center; }
+.mfa-gate-card h1 { margin: 0; font-size: 22px; }
+.mfa-gate-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.mfa-gate-card .button { width: 100%; }
+.two-factor-card h2 { display: flex; align-items: center; gap: 8px; }
+.two-factor-card h2 svg { color: var(--brand); }
+.two-factor-status { margin: 0 0 12px; color: var(--muted); line-height: 1.5; }
+.two-factor-status strong { color: #b42318; }
+.two-factor-status.is-on strong { color: #067647; }
+.two-factor-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.two-factor-setup { text-align: left; width: 100%; }
+.two-factor-setup ol { display: grid; gap: 14px; margin: 0; padding-left: 20px; line-height: 1.5; }
+.two-factor-setup .security-code-input { margin-top: 8px; max-width: 260px; }
+.two-factor-keys { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 10px; }
+.two-factor-keys img { width: 168px; height: 168px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.two-factor-keys > div { display: grid; gap: 8px; flex: 1 1 200px; min-width: 0; }
+.two-factor-keys small { color: var(--muted); }
+.two-factor-secret { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); cursor: pointer; font: inherit; }
+.two-factor-secret code { overflow-wrap: anywhere; font-size: 13px; letter-spacing: .06em; text-align: left; }
+.admin-mfa-card { max-width: 560px; }
+.admin-mfa-card .two-factor-setup { margin-top: 6px; }
+@media (max-width: 600px) {
+  .two-factor-keys img { width: 140px; height: 140px; }
+  .mfa-gate-card { padding: 24px 16px; }
+}
+.mfa-gate-card .auth-vendor-link, .security-code-actions .auth-vendor-link { padding: 6px 4px; border: 0; background: none; color: var(--brand); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }

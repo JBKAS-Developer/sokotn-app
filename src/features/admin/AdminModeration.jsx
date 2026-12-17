@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faBullhorn, faEnvelope, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { ORDER_STATUS, formatDate, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Facts, FilterChips, Modal, Pager, SectionHeader, StateBlock, rpc, useConfirm, useDebounced, useRpc } from './adminKit.jsx';
@@ -84,6 +84,7 @@ function UserModal({ id, can, onClose, onChanged }) {
   const { data: user, loading, error, reload } = useRpc('admin_user_detail', { p_user: id }, [id]);
   const [dialog, confirm] = useConfirm();
   const [busy, run] = useAction();
+  const [writing, setWriting] = useState(false);
 
   if (!user) return <Modal title="Compte" onClose={onClose}><StateBlock loading={loading} error={error} onRetry={reload} /></Modal>;
   const shop = user.shop;
@@ -113,6 +114,7 @@ function UserModal({ id, can, onClose, onChanged }) {
 
   const kycLabel = { review: 'En cours de vérification', approved: 'Acceptée', rejected: 'Refusée' };
   const footer = <>
+    {can('broadcast.send') && <button className="button button-outline" type="button" onClick={() => setWriting(true)}><FontAwesomeIcon icon={faEnvelope} /> Écrire</button>}
     {shop && <button className="button button-ghost" type="button" onClick={() => openStore(shop.id)}><FontAwesomeIcon icon={faUpRightFromSquare} /> Vitrine</button>}
     {shop && can('shops.manage') && <button className="button button-outline" type="button" disabled={busy} onClick={toggleShop}><FontAwesomeIcon icon={faStore} /> {shop.isActive ? 'Suspendre la boutique' : 'Réactiver la boutique'}</button>}
     <button className={`button ${user.blockedAt ? 'button-outline' : 'button-danger'}`} type="button" disabled={busy || Boolean(blockHint)} title={blockHint || undefined} onClick={toggleBlock}><FontAwesomeIcon icon={user.blockedAt ? faRotateLeft : faBan} /> {user.blockedAt ? 'Débloquer le compte' : 'Bloquer le compte'}</button>
@@ -157,8 +159,30 @@ function UserModal({ id, can, onClose, onChanged }) {
       </section>
     </Modal>
     {dialog}
+    {writing && <MessageUserModal user={user} onClose={() => setWriting(false)} />}
   </>;
 }
+
+// Message de l'équipe à une seule personne : notification dans l'application et, au choix, e-mail.
+function MessageUserModal({ user, onClose }) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [email, setEmail] = useState(true);
+  const [busy, run] = useAction();
+  async function send(event) {
+    event.preventDefault();
+    if (await run(() => rpc('admin_broadcast', { p_audience: `user:${user.id}`, p_title: title, p_body: body, p_link: '', p_email: email }), email ? 'Message envoyé · e-mail en cours d’envoi.' : 'Message envoyé.')) onClose();
+  }
+  return <Modal title={`Écrire à ${user.name || user.email}`} subtitle={email ? user.email : 'Notification dans l’application'} onClose={onClose}>
+    <form className="admin-form" onSubmit={send}>
+      <label>Objet<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} minLength={3} required placeholder="Ex. : Votre boutique" autoFocus /></label>
+      <label>Message<textarea value={body} onChange={event => setBody(event.target.value)} maxLength={2000} rows={6} required placeholder="Votre message. Laissez une ligne vide pour changer de paragraphe." /></label>
+      <label className="admin-switch-row"><input type="checkbox" checked={email} onChange={event => setEmail(event.target.checked)} /><span><strong>Envoyer aussi par e-mail</strong><small>À {user.email}</small></span></label>
+      <div className="admin-form-foot"><small>Le message est enregistré dans le journal de l’équipe.</small><button className="button button-primary" type="submit" disabled={busy || title.trim().length < 3}>{busy ? 'Envoi…' : 'Envoyer'}</button></div>
+    </form>
+  </Modal>;
+}
+const audienceLabel = audience => String(audience).startsWith('user:') ? 'Message individuel' : AUDIENCES.find(a => a.id === audience)?.label || audience;
 
 /* ---------------------------- Boutiques ---------------------------- */
 function shopKyc(shop) {
@@ -597,7 +621,7 @@ function BroadcastSection() {
 
   const columns = [
     { label: 'Annonce', className: 'admin-col-text', render: item => <span className="admin-cell-stack"><strong className="admin-plain">{item.title}</strong><small>{item.body || '—'}</small></span> },
-    { label: 'Public', render: item => AUDIENCES.find(a => a.id === item.audience)?.label || item.audience },
+    { label: 'Public', render: item => audienceLabel(item.audience) },
     { label: 'Destinataires', render: item => item.recipients },
     { label: 'E-mail', render: item => { const [l, tone] = EMAIL_STATUS[item.email_status] || [item.email_status, '']; return <Pill tone={tone}>{l}{item.send_email && item.emails_sent ? ` · ${item.emails_sent}` : ''}</Pill>; } },
     { label: 'Envoyée', render: item => formatDate(item.created_at) }
@@ -634,7 +658,7 @@ function BroadcastSection() {
     <h3 className="admin-subtitle">Annonces envoyées</h3>
     <StateBlock loading={history.loading && !history.data} error={history.error} empty={!history.loading && !history.error && !(history.data || []).length} emptyText="Aucune annonce pour le moment." onRetry={history.reload} />
     {(history.data || []).length > 0 && <DataTable columns={columns} rows={history.data} onOpen={setSelected} />}
-    {selected && <Modal title={selected.title} subtitle={`${AUDIENCES.find(a => a.id === selected.audience)?.label || selected.audience} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
+    {selected && <Modal title={selected.title} subtitle={`${audienceLabel(selected.audience)} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
       <Facts items={[
         ['Envoyée par', selected.author_name || '—'],
         ['Destinataires', String(selected.recipients)],

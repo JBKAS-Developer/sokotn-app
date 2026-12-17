@@ -19,7 +19,9 @@ const preamble = `
 create role anon nologin; create role authenticated nologin; create role service_role nologin;
 create schema auth; create schema storage; create schema extensions; create schema net;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}',
-  last_sign_in_at timestamptz, banned_until timestamptz, created_at timestamptz default now());
+  last_sign_in_at timestamptz, banned_until timestamptz, created_at timestamptz default now(), encrypted_password text default '');
+create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, status text default 'unverified');
+create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('sub', nullif(current_setting('request.jwt.claim.sub', true), ''), 'aal', coalesce(nullif(current_setting('request.jwt.claim.aal', true), ''), 'aal1')) $$;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
@@ -28,7 +30,7 @@ create function storage.foldername(name text) returns text[] language sql immuta
 create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as $$ select 1::bigint $$;
 create publication supabase_realtime;
 grant usage on schema public, auth, storage to anon, authenticated;
-grant execute on function auth.uid() to anon, authenticated;
+grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
 `;
 await db.exec(preamble);
 
@@ -53,8 +55,10 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort())
 }
 
 const q = async (sql, params) => (await db.query(sql, params)).rows;
+// Par défaut, session validée par la 2FA (aal2) ; asAal1 simule un simple mot de passe.
+let sessionAal = 'aal2';
 const as = async (uid, sql, params) => {
-  await db.exec(`set role ${uid ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${uid || ''}', false);`);
+  await db.exec(`set role ${uid ? 'authenticated' : 'anon'}; select set_config('request.jwt.claim.sub', '${uid || ''}', false); select set_config('request.jwt.claim.aal', '${sessionAal}', false);`);
   try { return await q(sql, params); } finally { await db.exec('reset role;'); }
 };
 const expectFail = async (label, fn) => { try { await fn(); failures += 1; console.log('✘ ÉCHEC : accepté alors que ce devait être refusé →', label); } catch (e) { console.log('refusé ok:', label, '→', e.message); } };
@@ -318,6 +322,40 @@ const o6 = await mkOrder();
 check('nouveau tarif appliqué aux nouvelles commandes seulement', Number((await q(`select shipping_fee_fc::numeric f from public.orders where id = $1`, [o6]))[0].f) === 3000 && Number((await q(`select shipping_fee_fc::numeric f from public.orders where id = $1`, [o5]))[0].f) === 2500);
 await as(seller, `update public.shops set delivery_zones = '[{"name":"Himbi","fee_fc":9000}]' where id = $1`, [shop]).catch(() => {});
 check('zones de livraison désactivées', (await q(`select delivery_zones from public.shops where id = $1`, [shop]))[0].delivery_zones.length === 0);
+
+// ===== Sécurité des comptes =====
+console.log('--- sécurité ---');
+const asAal1 = async (uid, sql, params) => { sessionAal = 'aal1'; try { return await as(uid, sql, params); } finally { sessionAal = 'aal2'; } };
+const me1 = (await asAal1(owner, `select public.admin_me() m`))[0].m;
+check('admin sans 2FA : rôle connu mais aucun droit', me1 && me1.isSuper === true && me1.mfaVerified === false && me1.permissions.length === 0, JSON.stringify(me1));
+await expectFail('tableau de bord admin sans 2FA', () => asAal1(owner, `select public.admin_dashboard()`));
+await expectFail('blocage d’un compte sans 2FA', () => asAal1(owner, `select public.admin_set_user_blocked($1, true, 'test')`, [client]));
+const me2 = (await as(owner, `select public.admin_me() m`))[0].m;
+check('admin avec 2FA : droits complets', me2.mfaVerified === true && me2.permissions.length > 5, JSON.stringify(me2).slice(0, 120));
+const secUser = await mkUser('securite@test.cd', { full_name: 'Sécu', role: 'client' });
+check('client : pas de fiche admin', (await as(client, `select public.admin_me() m`))[0].m === null);
+await q(`update auth.users set encrypted_password = 'ancien' where id = $1`, [secUser]);
+await q(`update auth.users set encrypted_password = 'nouveau' where id = $1`, [secUser]);
+const factor = (await q(`insert into auth.mfa_factors (user_id) values ($1) returning id`, [secUser]))[0].id;
+await q(`update auth.mfa_factors set status = 'verified' where id = $1`, [factor]);
+await q(`delete from auth.mfa_factors where id = $1`, [factor]);
+const events = (await q(`select kind from public.security_events where user_id = $1 order by created_at`, [secUser])).map(r => r.kind).join(',');
+check('alertes : mot de passe, 2FA activée puis désactivée', events === 'password_changed,mfa_enabled,mfa_disabled', events);
+check('alertes : notifications « security » créées', (await q(`select count(*)::int n from public.notifications where user_id = $1 and kind = 'security'`, [secUser]))[0].n === 3);
+check('alertes : chacun ne voit que les siennes', (await as(seller, `select count(*)::int n from public.security_events`))[0].n === 0 && (await as(secUser, `select count(*)::int n from public.security_events`))[0].n === 3);
+const annBefore = (await q(`select count(*)::int n from public.notifications where kind = 'announcement'`))[0].n;
+await as(owner, `select public.admin_broadcast($1, 'Message perso', 'Bonjour', '', false)`, ['user:' + secUser]);
+const personal = await q(`select user_id from public.notifications where kind = 'announcement' and title = 'Message perso'`);
+check('message à un seul utilisateur', personal.length === 1 && personal[0].user_id === secUser && (await q(`select count(*)::int n from public.notifications where kind = 'announcement'`))[0].n === annBefore + 1);
+await expectFail('message à un utilisateur inexistant', () => as(owner, `select public.admin_broadcast($1, 'Message', 'x', '', false)`, ['user:00000000-0000-0000-0000-000000000000']));
+const ownNotifs = () => `select count(*)::int n from public.notifications where user_id = '${secUser}'`;
+check('sans 2FA activée : accès normal par mot de passe', (await asAal1(secUser, ownNotifs()))[0].n > 0);
+await q(`insert into auth.mfa_factors (user_id, status) values ($1, 'verified')`, [secUser]);
+check('2FA activée : rien n’est lisible avant le code', (await asAal1(secUser, ownNotifs()))[0].n === 0);
+check('2FA activée : tout est lisible après le code', (await as(secUser, ownNotifs()))[0].n > 0);
+await expectFail('2FA activée : écriture refusée avant le code', async () => { const pid = (await q(`select id from public.products limit 1`))[0].id; await asAal1(secUser, `insert into public.favorites (user_id, product_id) values ($1, $2)`, [secUser, pid]); });
+check('les autres comptes ne sont pas affectés', (await asAal1(seller, `select count(*)::int n from public.notifications`))[0].n > 0);
+await expectFail('message individuel par un client', () => as(client, `select public.admin_broadcast($1, 'Message', 'x', '', false)`, ['user:' + seller]));
 
 // ===== Vérifications clés (le script échoue si l'une d'elles ne passe pas) =====
 console.log('--- vérifications ---');

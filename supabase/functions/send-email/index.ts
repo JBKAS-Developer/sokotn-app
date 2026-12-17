@@ -1,5 +1,5 @@
 // SokoTN — envoi des e-mails transactionnels.
-// Appelée par la base de données (trigger) après une décision KYC.
+// Appelée par la base de données : décision KYC, annonce de l'équipe, alerte de sécurité.
 // L'appel ne contient qu'un identifiant : tout le contenu est relu en base avec la
 // clé de service, et chaque décision n'est envoyée qu'une seule fois
 // (colonne certification_requests.decision_emailed_at).
@@ -137,6 +137,49 @@ async function certificationMail(id: string): Promise<{ mail: Mail; release: () 
   return { mail: { to: email, subject, text, html: layout(brand, title, paragraphs, highlight, button) }, release };
 }
 
+// Alerte de sécurité (mot de passe, e-mail, double authentification) : une seule fois par événement.
+const SECURITY_TEXT: Record<string, { subject: string; title: string; what: string }> = {
+  password_changed: { subject: 'Votre mot de passe a été modifié', title: 'Mot de passe modifié', what: 'Le mot de passe de votre compte vient d’être modifié.' },
+  email_changed: { subject: 'Votre adresse e-mail a été modifiée', title: 'Adresse e-mail modifiée', what: 'L’adresse e-mail de votre compte vient d’être modifiée.' },
+  mfa_enabled: { subject: 'Double authentification activée', title: 'Double authentification activée', what: 'La double authentification vient d’être activée sur votre compte. Un code de votre application d’authentification sera demandé à chaque connexion.' },
+  mfa_disabled: { subject: 'Double authentification désactivée', title: 'Double authentification désactivée', what: 'La double authentification vient d’être désactivée sur votre compte.' }
+};
+
+async function sendSecurity(id: string) {
+  const { data: event } = await admin
+    .from('security_events')
+    .update({ emailed_at: new Date().toISOString() })
+    .eq('id', id)
+    .is('emailed_at', null)
+    .select('id')
+    .maybeSingle();
+  if (!event) return json({ skipped: true });
+  const release = async () => { await admin.from('security_events').update({ emailed_at: null }).eq('id', id); };
+  const { data: rows } = await admin.rpc('security_event_email', { p_event: id });
+  const row = (rows ?? [])[0] as { email: string; full_name: string; kind: string; created_at: string } | undefined;
+  const copy = row && SECURITY_TEXT[row.kind];
+  if (!row?.email || !copy) return json({ skipped: true });
+
+  const brand = await branding();
+  const firstName = String(row.full_name || '').trim().split(/\s+/)[0];
+  const when = new Date(row.created_at).toLocaleString('fr-FR', { timeZone: 'Africa/Lubumbashi', dateStyle: 'long', timeStyle: 'short' });
+  const appUrl = (Deno.env.get('APP_URL') || '').replace(/\/+$/, '');
+  const button = appUrl ? { label: 'Ouvrir mon compte', url: `${appUrl}/#/compte` } : undefined;
+  const paragraphs = [firstName ? `Bonjour ${firstName},` : 'Bonjour,', copy.what, `Date : ${when} (heure de Goma).`, 'Si c’est bien vous, il n’y a rien à faire.'];
+  const highlight = 'Ce n’est pas vous ? Changez votre mot de passe tout de suite avec « Mot de passe oublié » et contactez le support : quelqu’un a peut-être accès à votre compte.';
+  const text = [copy.title, '', ...paragraphs, highlight, button ? `${button.label} : ${button.url}` : '', '', `— L’équipe ${brand.appName}`].join('\n');
+  try {
+    await deliver({ to: row.email, subject: copy.subject, text, html: layout(brand, copy.title, paragraphs, highlight, button, `Alerte de sécurité envoyée automatiquement pour votre compte ${brand.appName}.`) });
+    return json({ sent: true });
+  } catch (error) {
+    await release();
+    const message = (error as Error).message;
+    if (message === 'NOT_CONFIGURED') return json({ skipped: true, reason: 'Envoi d’e-mails non configuré' });
+    console.error('Alerte de sécurité non envoyée', message);
+    return json({ error: 'Envoi impossible' }, 502);
+  }
+}
+
 // Annonce de l'équipe : un e-mail par destinataire, une seule fois par annonce.
 async function sendBroadcast(id: string) {
   const { data: broadcast } = await admin
@@ -205,8 +248,9 @@ Deno.serve(async request => {
     return json({ error: 'Requête invalide' }, 400);
   }
   const id = typeof input.id === 'string' && UUID.test(input.id) ? input.id : '';
-  if (!id || !['certification', 'broadcast'].includes(String(input.kind))) return json({ error: 'Requête invalide' }, 400);
+  if (!id || !['certification', 'broadcast', 'security'].includes(String(input.kind))) return json({ error: 'Requête invalide' }, 400);
   if (input.kind === 'broadcast') return await sendBroadcast(id);
+  if (input.kind === 'security') return await sendSecurity(id);
 
   const prepared = await certificationMail(id);
   if (!prepared) return json({ skipped: true });

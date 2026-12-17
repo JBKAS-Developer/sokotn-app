@@ -11,6 +11,7 @@ import { ADMIN_SECTIONS, EVENT_FAMILIES, NOTIFIED_EVENTS, formatFc, timeAgo } fr
 import { Avatar, DataTable, Modal, SectionHeader, StateBlock, rpc, useRpc } from './adminKit.jsx';
 import { fullDate } from '../../lib/dates.js';
 import { SellerBadge } from '../../components/SellerMark.jsx';
+import { TwoFactorSetup } from '../auth/AccountSecurity.jsx';
 import './admin.css';
 
 const AdminModeration = lazy(() => import('./AdminModeration.jsx'));
@@ -27,7 +28,7 @@ const ICONS = {
 const MODERATION_SECTIONS = ['utilisateurs', 'boutiques', 'produits', 'avis', 'stories', 'commandes', 'retours', 'retraits', 'promos', 'annonces'];
 
 export function AdminPage() {
-  const { adminAccess, adminLoading, databaseNotifications, profile, sessionLoading, route, navigate } = useApp();
+  const { adminAccess, adminLoading, databaseNotifications, profile, sessionLoading, route, navigate, setNotice, refreshAdminAccess } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [counts, setCounts] = useState({});
   const permissions = useMemo(() => new Set(adminAccess?.permissions || []), [adminAccess]);
@@ -59,6 +60,12 @@ export function AdminPage() {
 
   if (sessionLoading || (adminLoading && !adminAccess)) return <div className="page-container admin-gate"><StateBlock loading /></div>;
   if (!profile) return <div className="page-container admin-gate"><div className="admin-gate-card"><FontAwesomeIcon icon={faShieldHalved} /><h1>Espace administrateur</h1><p>Connectez-vous avec votre compte habituel (client ou vendeur) pour accéder à l’administration.</p><button className="button button-primary" type="button" onClick={() => navigate('#/compte')}>Se connecter</button></div></div>;
+  if (adminAccess && !adminAccess.mfaVerified) return <div className="page-container admin-gate"><div className="admin-gate-card admin-mfa-card">
+    <FontAwesomeIcon icon={faShieldHalved} />
+    <h1>Activez la double authentification</h1>
+    <p>Pour protéger SokoTN, chaque membre de l’équipe doit confirmer sa connexion avec un code de son téléphone. Sans cela, personne ne peut utiliser vos droits d’administration, même avec votre mot de passe.</p>
+    <TwoFactorSetup setNotice={setNotice} onDone={() => { void refreshAdminAccess?.(); }} />
+  </div></div>;
   if (!adminAccess || !current) return <div className="page-container admin-gate"><div className="admin-gate-card"><FontAwesomeIcon icon={faShieldHalved} /><h1>Accès réservé</h1><p>Votre compte ne fait pas partie de l’équipe d’administration.</p><button className="button button-outline" type="button" onClick={() => navigate('#/')}>Retour à l’accueil</button></div></div>;
 
   const go = id => navigate(`#/admin/${id}`);
