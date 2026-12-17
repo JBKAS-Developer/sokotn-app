@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faArrowRight, faBell, faBolt, faBoxOpen, faBullhorn, faIdCard, faLock, faShieldHalved, faStar, faWallet } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faArrowRight, faBell, faBolt, faBoxOpen, faBullhorn, faIdCard, faShieldHalved, faStar, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../app/AppContext.js';
 import { dateGroup, friendlyDate, fullDate } from '../lib/dates.js';
 
@@ -11,8 +11,7 @@ const KIND = {
   moderation: { icon: faShieldHalved, label: 'Modération', action: 'Ouvrir' },
   order: { icon: faBoxOpen, label: 'Commande', action: 'Voir mes commandes' },
   review: { icon: faStar, label: 'Avis client', action: 'Voir l’avis' },
-  announcement: { icon: faBullhorn, label: 'Annonce de SokoTN', action: 'Ouvrir' },
-  security: { icon: faLock, label: 'Sécurité du compte', action: 'Ouvrir mon compte' }
+  announcement: { icon: faBullhorn, label: 'Annonce de SokoTN', action: 'Ouvrir' }
 };
 
 function kindOf(notification) {

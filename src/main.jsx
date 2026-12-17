@@ -46,7 +46,6 @@ function PageLoader() {
   return <div className="page-container content-page page-loader" role="status"><span className="page-loader-spinner" aria-hidden="true" />Chargement…</div>;
 }
 import { BuyerAssistant, CategoryDrawer, SearchBox, SelectedProductDialog } from './components/ui.jsx';
-import { MfaChallengeScreen, sessionAal, sessionNeedsMfa } from './features/auth/AccountSecurity.jsx';
 import { SellerAvatarMark } from './components/SellerMark.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { ListingPage } from './pages/ListingPage.jsx';
@@ -182,10 +181,6 @@ function App() {
   const [appSettings, setAppSettings] = useState(() => mergeSettings(readStorage('sokotn.appSettings', [])));
   // Accès administrateur du compte connecté (null si la personne ne fait pas partie de l'équipe).
   const [adminAccess, setAdminAccess] = useState(null);
-  // Sécurité : code e-mail en attente ({ email, purpose }) et 2FA à valider.
-  const [authCode, setAuthCode] = useState(null);
-  const [mfaChallenge, setMfaChallenge] = useState(false);
-  const [authLevel, setAuthLevel] = useState('');
   const [adminLoading, setAdminLoading] = useState(false);
   const { onlineIds, activity: chatActivity, sendActivity } = useChatRealtime(supabase, profile?.id);
   const schemaFeaturesRef = useRef(schemaFeatures);
@@ -256,7 +251,7 @@ function App() {
     } finally {
       setAdminLoading(false);
     }
-  }, [profile?.id, authLevel]);
+  }, [profile?.id]);
 
   useEffect(() => { void refreshAdminAccess(); }, [refreshAdminAccess]);
 
@@ -397,23 +392,9 @@ function App() {
 
     const applySession = async session => {
       const userId = session?.user?.id || null;
-      const level = session ? sessionAal(session) : '';
-      const sessionKey = userId ? `${userId}:${level}` : null;
-      if (sessionKey === lastSessionUserId) return;
-      lastSessionUserId = sessionKey;
+      if (userId === lastSessionUserId) return;
+      lastSessionUserId = userId;
       const currentEpoch = ++sessionEpoch;
-      if (active) setAuthLevel(level);
-      // 2FA active mais code pas encore saisi : rien n'est chargé tant que le code n'est pas validé.
-      if (session?.user && sessionNeedsMfa(session)) {
-        if (active) {
-          setMfaChallenge(true);
-          setProfile(null);
-          setSessionLoading(false);
-          setMessagesLoading(false);
-        }
-        return;
-      }
-      if (active) setMfaChallenge(false);
       if (!session?.user) {
         if (active) {
           setProfile(null);
@@ -1751,7 +1732,6 @@ function App() {
     setAccountType(type);
     setAuthFormVersion(version => version + 1);
     setPasswordRecoveryMode(recoveryMode);
-    setAuthCode(null);
     setAuthProviderLoading(false);
     setAccountSubmitting(false);
     setNotice('');
@@ -1827,12 +1807,6 @@ function App() {
       setAccountSubmitting(false);
       console.error('Échec de l’authentification Supabase.', result.error);
       const authError = `${result.error.code || ''} ${result.error.message || ''}`.toLowerCase();
-      if (!registering && /email.*(not confirmed|unconfirmed)|email_not_confirmed/.test(authError)) {
-        await supabase.auth.resend({ type: 'signup', email }).catch(() => undefined);
-        setAuthCode({ email, purpose: 'signup' });
-        setNotice('Confirmez d’abord votre adresse e-mail avec le code que nous venons de vous envoyer.');
-        return;
-      }
       const databaseSignupFailure = /database error (saving|creating) new user|trigger.*(profile|shop)|coordonnées et la présentation de la boutique/.test(authError);
       const message = /already registered|already exists|user_already_exists/.test(authError)
         ? 'Cette adresse e-mail est déjà utilisée. Connectez-vous ou choisissez une autre adresse.'
@@ -1860,15 +1834,8 @@ function App() {
     }
 
     if (registering && !result.data.session) {
-      // Confirmation de l'adresse par un code à 6 chiffres envoyé par e-mail.
       setAccountSubmitting(false);
-      setAuthCode({ email, purpose: 'signup' });
-      return;
-    }
-
-    if (!registering && sessionNeedsMfa(result.data.session)) {
-      // Le code de l'application d'authentification sera demandé (écran 2FA).
-      setAccountSubmitting(false);
+      setNotice('Le compte a été créé, mais Supabase n’a pas ouvert de session. Vérifiez que la confirmation d’adresse e-mail est désactivée dans Supabase Auth.');
       return;
     }
 
@@ -1908,7 +1875,6 @@ function App() {
       });
       if (error) throw error;
       if (requestEpoch !== authRequestEpoch.current) return;
-      setAuthCode({ email, purpose: 'recovery' });
       setPasswordRecoveryMode('sent');
     } catch (error) {
       if (requestEpoch !== authRequestEpoch.current) return;
@@ -2290,7 +2256,6 @@ function App() {
   }
 
             function MainContent() {
-    if (mfaChallenge) return <MfaChallengeScreen onSignOut={() => { void signOutAccount(); }} />;
     if (route.page === 'accueil' || !route.page) return <HomePage />;
     if (route.page === 'panier') return <CartPage />;
     if (route.page === 'compte') return <AccountPage />;
@@ -2432,10 +2397,6 @@ function App() {
     orderUpdatingId,
     ordersRefreshing,
     passwordRecoveryMode,
-    authCode,
-    setAuthCode,
-    mfaChallenge,
-    authLevel,
     persistProfile,
     productEquivalent,
     productImages,
@@ -2526,7 +2487,6 @@ function App() {
     setMessageSearch,
     setMinimumPrice,
     setNotice,
-    setPasswordRecoveryMode,
     setOrderSubmitting,
     setProfile,
     setProfileAvatarFailed,

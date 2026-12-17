@@ -13,14 +13,13 @@ import SellerReviews from '../features/reviews/SellerReviews.jsx';
 import SellerDashboard, { useSellerDashboard } from '../features/seller/SellerDashboard.jsx';
 import DisputeCenter from '../features/disputes/DisputeCenter.jsx';
 import CertificationEligibility from '../features/seller/CertificationEligibility.jsx';
-import { EmailCodeForm, TwoFactorCard } from '../features/auth/AccountSecurity.jsx';
 import { AddressBook, CouponWallet, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
 import logo from '../assets/sokotn-logo.png';
 import { useApp } from '../app/AppContext.js';
 import { SavedPage } from './SavedPage.jsx';
 
 export function AccountPage() {
-  const { authCode, setAuthCode, setPasswordRecoveryMode, route, adminAccess, saveShopCover, setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
+  const { route, adminAccess, saveShopCover, setStorefrontEditing, setDiscoverable, accountMode, accountReturns, accountSubmitting, accountType, accountView, activeCoupons, authFormVersion, authProviderLoading, catalogStatus, certification, databaseAddresses, databaseOrders, databaseProducts, displayCurrency, itemBelongsToShop, navigate, openStore, openStoriesFor, passwordRecoveryMode, persistProfile, productSubmitting, profile, profileAvatarFailed, profilePhotoPreview, profileReturnView, profileSyncError, profileSyncStatus, pushPermissionBusy, pushState, readStoryPhoto, resetAuthForm, saveSellerInventory, saved, savedMobileWallets, schemaFeatures, sellerPayoutRequests, sellerProductEditing, sellerView, sendPasswordRecovery, sessionLoading, setAccountReturns, setAccountView, setCertification, setDatabaseAddresses, setDisplayCurrency, setNotice, setProfile, setProfileAvatarFailed, setProfilePhotoPreview, setProfileReturnView, setProfileSyncStatus, setPushPermissionBusy, setPushState, setSavedMobileWallets, setSellerPayoutRequests, setSellerProductEditing, setSellerView, setSettingsSaving, setStoryComposerOpen, settingsSaving, signInWithGoogle, signOutAccount, stories, storyGroups, submitAccount, submitProduct, unreadNotificationCount, updateRecoveredPassword } = useApp();
   const isSeller = profile?.type === 'vendeur';
   const sellerProducts = isSeller ? databaseProducts.filter(item => item.shopId === profile.shopId) : [];
   const ownStoryGroup = isSeller
@@ -285,7 +284,6 @@ export function AccountPage() {
             <button className="button button-primary" type="submit" disabled={settingsSaving}>{settingsSaving ? 'Enregistrement…' : 'Mettre à jour le mot de passe'}</button>
           </form>
         </section>
-        <TwoFactorCard setNotice={setNotice} isAdmin={Boolean(adminAccess)} />
         <div className="settings-footer"><button className="button button-outline danger-text" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} /> Se déconnecter</button></div>
       </div>}
 
@@ -515,15 +513,11 @@ export function AccountPage() {
         <div className="auth-panel-body">
           <div className="auth-heading">
             <p className="auth-eyebrow">{passwordRecoveryMode ? 'SÉCURITÉ DU COMPTE' : accountMode === 'register' ? (accountType === 'vendeur' ? 'ESPACE PROFESSIONNEL' : 'VOTRE ESPACE SOKOTN') : 'VOTRE ESPACE SOKOTN'}</p>
-            <h2 id="auth-title">{authCode ? (authCode.purpose === 'recovery' ? 'Saisissez le code reçu' : 'Vérifiez votre adresse e-mail') : passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
+            <h2 id="auth-title">{passwordRecoveryMode === 'request' ? 'Mot de passe oublié ?' : passwordRecoveryMode === 'update' ? 'Choisissez un nouveau mot de passe' : passwordRecoveryMode === 'sent' ? 'Consultez votre boîte mail' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Ouvrez votre boutique' : 'Créez votre compte') : 'Heureux de vous revoir'}</h2>
             <p>{passwordRecoveryMode ? 'Nous vous accompagnons pour retrouver l’accès à votre compte SokoTN.' : accountMode === 'register' ? (accountType === 'vendeur' ? 'Présentez votre activité aux clients de votre région.' : 'Quelques informations et vous êtes prêt à découvrir le marché.') : 'Connectez-vous pour retrouver vos achats, favoris et messages.'}</p>
           </div>
 
-          {authCode?.purpose === 'signup' && <EmailCodeForm email={authCode.email} purpose="signup" setNotice={setNotice}
-            onCancel={() => resetAuthForm({ mode: 'login' })}
-            onVerified={() => { setAuthCode(null); setNotice('Adresse confirmée. Bienvenue sur SokoTN !'); }} />}
-
-          {!passwordRecoveryMode && !authCode && <>
+          {!passwordRecoveryMode && <>
           <div className="auth-tabs" aria-label="Choisir une action">
             <button type="button" aria-pressed={accountMode === 'login'} className={accountMode === 'login' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'login' })}>Se connecter</button>
             <button type="button" aria-pressed={accountMode === 'register'} className={accountMode === 'register' ? 'active' : ''} onClick={() => resetAuthForm({ mode: 'register' })}>Créer un compte</button>
@@ -575,15 +569,11 @@ export function AccountPage() {
 
           {passwordRecoveryMode === 'request' && <form className="account-form auth-form" onSubmit={sendPasswordRecovery}>
             <label className="account-field-full">Adresse e-mail<input name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" /></label>
-            <button className="button button-primary auth-submit account-field-full" type="submit" disabled={accountSubmitting}>{accountSubmitting ? 'Envoi en cours…' : 'Recevoir un code'}</button>
+            <button className="button button-primary auth-submit account-field-full" type="submit" disabled={accountSubmitting}>{accountSubmitting ? 'Envoi en cours…' : 'Envoyer le lien de réinitialisation'}</button>
             <button className="auth-vendor-link" type="button" onClick={() => resetAuthForm({ mode: 'login' })}>Retour à la connexion</button>
           </form>}
 
-          {passwordRecoveryMode === 'sent' && authCode?.purpose === 'recovery' && <EmailCodeForm email={authCode.email} purpose="recovery" setNotice={setNotice}
-            onCancel={() => resetAuthForm({ mode: 'login' })}
-            onVerified={() => { setAuthCode(null); setPasswordRecoveryMode('update'); }} />}
-
-          {passwordRecoveryMode === 'sent' && !authCode && <div className="auth-confirmation account-field-full" role="status">
+          {passwordRecoveryMode === 'sent' && <div className="auth-confirmation account-field-full" role="status">
             <p>Si un compte correspond à cette adresse, un lien de réinitialisation vient d’être envoyé. Vérifiez aussi vos courriers indésirables.</p>
             <button type="button" onClick={() => resetAuthForm({ mode: 'login' })}>Retour à la connexion</button>
           </div>}
