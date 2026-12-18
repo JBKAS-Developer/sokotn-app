@@ -13,8 +13,6 @@ import SellerReviews from '../features/reviews/SellerReviews.jsx';
 import SellerDashboard, { useSellerDashboard } from '../features/seller/SellerDashboard.jsx';
 import DisputeCenter from '../features/disputes/DisputeCenter.jsx';
 import CertificationEligibility from '../features/seller/CertificationEligibility.jsx';
-import { InstallButton } from '../components/InstallApp.jsx';
-import { isInstalledApp } from '../lib/install.js';
 import { AddressBook, CouponWallet, SavedMobileWallets, SellerCouponManager, SellerPayoutCenter } from '../components/marketplace/MarketplaceTools.jsx';
 import logo from '../assets/sokotn-logo.png';
 import { useApp } from '../app/AppContext.js';
@@ -272,12 +270,6 @@ export function AccountPage() {
             {profile.type !== 'vendeur' && <label className="list-row switch-row"><FontAwesomeIcon className="list-row-icon" icon={faUser} /><span><strong>Visible par les boutiques</strong><small>Les vendeurs voient votre nom et votre photo et peuvent vous écrire. Votre téléphone et votre adresse restent privés.</small></span><input type="checkbox" role="switch" aria-label="Visible par les boutiques" checked={profile.discoverable !== false} onChange={event => void setDiscoverable(event.target.checked)} /><span className="switch" aria-hidden="true" /></label>}
           </div>
           <small className="muted-text">Activez les notifications sur chaque téléphone ou ordinateur où vous utilisez SokoTN.</small>
-        </section>
-        <section className="card install-card">
-          <h2>Application sur le téléphone</h2>
-          {isInstalledApp()
-            ? <p className="muted-text">SokoTN est installé sur cet appareil. Vous l’ouvrez depuis son icône, comme une application.</p>
-            : <><p className="muted-text">Ajoutez SokoTN à votre écran d’accueil : il s’ouvre en plein écran comme une application, sans magasin d’applications.</p><InstallButton className="button button-primary" /></>}
         </section>
         <section className="card">
           <h2>Devise d’affichage</h2>

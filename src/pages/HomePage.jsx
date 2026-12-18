@@ -7,7 +7,6 @@ import {
 import { useApp } from '../app/AppContext.js';
 import { SellerAvatarMark } from '../components/SellerMark.jsx';
 import { ProductGrid, SectionHeading } from '../components/ui.jsx';
-import { InstallBanner } from '../components/InstallApp.jsx';
 import { normalizeStorefront, themeColor } from '../features/storefront/storefront.js';
 import { CATEGORIES } from '../../data.js';
 
@@ -75,8 +74,6 @@ export function HomePage() {
           {slides.map((item, index) => <button role="tab" type="button" key={item.id} aria-label={item.kicker} aria-selected={index === active} className={index === active ? 'is-active' : ''} onClick={() => setSlideIndex(index)}><i key={index === active ? slideIndex : 'idle'} /></button>)}
         </div>
       </section>
-
-      <InstallBanner />
 
       {showStories && <section className="stories-section" aria-label="Stories des boutiques">
         <div className="stories-heading">

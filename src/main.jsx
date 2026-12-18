@@ -48,8 +48,6 @@ function PageLoader() {
 }
 import { BuyerAssistant, CategoryDrawer, SearchBox, SelectedProductDialog } from './components/ui.jsx';
 import { SellerAvatarMark } from './components/SellerMark.jsx';
-import { InstallButton } from './components/InstallApp.jsx';
-import './lib/install.js';
 import { HomePage } from './pages/HomePage.jsx';
 import { ListingPage } from './pages/ListingPage.jsx';
 import { LocalShopsPage } from './pages/LocalShopsPage.jsx';
@@ -2612,7 +2610,7 @@ function App() {
     <main id="main-content" className={isAuthenticationPage ? 'auth-main' : adminChrome ? 'admin-app-main' : 'app-main'}><Suspense fallback={<PageLoader />}>{MainContent()}</Suspense></main>
     {!isAuthenticationPage && !isAdminPage && <footer className="site-footer">
       <div className="page-container footer-grid">
-        <div className="footer-brand"><img src={brandLogo} alt={brandName} /><p>{appSettings.branding.tagline ? `${appSettings.branding.tagline}. ` : ''}Achetez local, faites-vous livrer, payez à la réception.</p><InstallButton className="button button-outline button-sm footer-install" /></div>
+        <div className="footer-brand"><img src={brandLogo} alt={brandName} /><p>{appSettings.branding.tagline ? `${appSettings.branding.tagline}. ` : ''}Achetez local, faites-vous livrer, payez à la réception.</p></div>
         <nav aria-label="Acheter"><strong>Acheter</strong><a href="#/catalogue">Catalogue</a><a href="#/boutiques">Boutiques</a><a href="#/enregistres">Favoris</a><a href="#/panier">Panier</a></nav>
         <nav aria-label="Vendre"><strong>Vendre</strong><a href="#/compte" onClick={() => { if (!profile) resetAuthForm({ mode: 'register', type: 'vendeur' }); }}>Ouvrir une boutique</a><a href="#/compte">Espace vendeur</a><a href="#/messages">Messagerie</a></nav>
         <nav aria-label="Informations légales"><strong>Informations</strong><a href="#/legal/conditions">Conditions d’utilisation</a><a href="#/legal/confidentialite">Confidentialité</a><a href="#/legal/litiges">Retours et litiges</a></nav>
