@@ -1,8 +1,11 @@
 // Bouton, bandeau et guide « Installer l'application ».
 import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowUpFromBracket, faCircleCheck, faEllipsisVertical, faMobileScreenButton, faSquarePlus, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpFromBracket, faBell, faCircleCheck, faEllipsisVertical, faMobileScreenButton, faSquarePlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { promptInstall, useInstallMode } from '../lib/install.js';
+import { enablePush, getPushState, isPushSupported } from '../lib/push.js';
+import { supabase } from '../lib/supabase.js';
+import { useApp } from '../app/AppContext.js';
 
 const BANNER_KEY = 'sokotn.installBannerHidden';
 
@@ -66,4 +69,55 @@ export function InstallBanner() {
     </aside>
     {dialog}
   </>;
+}
+
+// Bandeau « Activer les notifications » : pour les recevoir même téléphone verrouillé.
+const PUSH_BANNER_KEY = 'sokotn.pushBannerHiddenAt';
+const PUSH_BANNER_PAUSE = 7 * 24 * 60 * 60 * 1000;
+
+export function usePushBanner() {
+  const { profile, pushState, setPushState, pushPermissionBusy, setPushPermissionBusy, setNotice } = useApp();
+  const { mode, install, dialog } = useInstallAction();
+  const [hidden, setHidden] = useState(() => {
+    try { return Date.now() - Number(localStorage.getItem(PUSH_BANNER_KEY) || 0) < PUSH_BANNER_PAUSE; } catch { return false; }
+  });
+  const needsInstall = mode === 'ios' && !isPushSupported();
+  const visible = Boolean(profile) && !hidden && pushState !== 'enabled' && pushState !== 'denied'
+    && (needsInstall || (pushState !== 'unsupported' && isPushSupported()));
+
+  async function enable() {
+    if (needsInstall) { install(); return; }
+    setPushPermissionBusy(true);
+    try {
+      setPushState(await enablePush(supabase));
+      setNotice('Notifications activées : vous les recevrez même téléphone verrouillé.');
+    } catch (error) {
+      setPushState(await getPushState().catch(() => 'disabled'));
+      setNotice(error.message || 'Activation impossible.');
+    } finally {
+      setPushPermissionBusy(false);
+    }
+  }
+  const close = () => { setHidden(true); try { localStorage.setItem(PUSH_BANNER_KEY, String(Date.now())); } catch { /* stockage indisponible */ } };
+
+  const element = visible ? <aside className="install-banner push-banner" aria-label="Activer les notifications">
+    <span className="push-banner-icon"><FontAwesomeIcon icon={faBell} /></span>
+    <div>
+      <strong>{needsInstall ? 'Recevez les notifications sur iPhone' : 'Ne manquez aucune commande ni message'}</strong>
+      <small>{needsInstall ? 'Ajoutez d’abord SokoTN à l’écran d’accueil, puis activez les notifications.' : 'Activez les notifications : elles arrivent même téléphone verrouillé.'}</small>
+    </div>
+    <button className="button button-primary button-sm" type="button" disabled={pushPermissionBusy} onClick={enable}>{needsInstall ? 'Comment faire' : 'Activer'}</button>
+    <button className="install-banner-close" type="button" aria-label="Plus tard" onClick={close}><FontAwesomeIcon icon={faXmark} /></button>
+  </aside> : null;
+  return { visible, element: <>{element}{dialog}</> };
+}
+
+export function PushBanner() {
+  return usePushBanner().element;
+}
+
+// Accueil : un seul bandeau à la fois (notifications d'abord, sinon installation).
+export function HomePhoneBanner() {
+  const push = usePushBanner();
+  return push.visible ? push.element : <InstallBanner />;
 }

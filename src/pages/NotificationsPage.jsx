@@ -4,6 +4,7 @@ import { faArrowLeft, faArrowRight, faBell, faCheckDouble, faChevronRight } from
 import { useApp } from '../app/AppContext.js';
 import { dateGroup, friendlyDate, fullDate } from '../lib/dates.js';
 import { notificationKind } from '../features/notifications/notificationKinds.js';
+import { PushBanner } from '../components/InstallApp.jsx';
 
 const FILTERS = [
   { id: 'all', label: 'Toutes' },
@@ -78,6 +79,7 @@ export function NotificationsPage() {
       </div>
       {unread.length > 0 && <button className="button button-outline button-sm" type="button" onClick={() => markNotificationsRead(unread.map(item => item.id))}><FontAwesomeIcon icon={faCheckDouble} /> Tout marquer comme lu</button>}
     </header>
+    <PushBanner />
 
     {all.length > 0 && <div className="notif-filters" role="tablist" aria-label="Filtrer les notifications">
       {visibleFilters.map(item => <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'is-active' : ''} onClick={() => setFilter(item.id)}>

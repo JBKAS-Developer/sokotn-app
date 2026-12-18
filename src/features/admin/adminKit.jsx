@@ -140,12 +140,22 @@ export function DetailsButton({ onClick, label = 'Détails' }) {
   return <button className="button button-outline button-sm admin-details-button" type="button" onClick={onClick}><FontAwesomeIcon icon={faEye} /> {label}</button>;
 }
 
-// Tableau : chaque ligne a un bouton « Détails ». Sur téléphone, les lignes deviennent des fiches.
+// Tableau : une ligne par élément, avec le bouton « Détails » au bout de la même ligne.
+// Sur les petits écrans, les colonnes secondaires se masquent (tout reste visible dans « Détails ») :
+// la 1re colonne et la dernière (souvent le statut) restent toujours affichées.
+function columnPriority(column, index, count) {
+  if (Number.isInteger(column.priority)) return column.priority;
+  if (index === 0) return 0;
+  if (index === count - 1) return 1;
+  return index + 1;
+}
+
 export function DataTable({ columns, rows, onOpen, rowKey = row => row.id, detailsLabel, rowClassName }) {
-  return <div className="admin-table-wrap"><table className="admin-table is-stackable">
-    <thead><tr>{columns.map(column => <th key={column.label} className={column.className}>{column.label}</th>)}<th className="admin-col-action"><span className="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>{rows.map(row => <tr key={rowKey(row)} className={rowClassName?.(row) || undefined}>
-      {columns.map(column => <td key={column.label} data-label={column.label} className={column.className}>{column.render(row)}</td>)}
+  const cells = columns.map((column, index) => ({ ...column, cls: [column.className, `admin-p${columnPriority(column, index, columns.length)}`].filter(Boolean).join(' ') }));
+  return <div className="admin-table-wrap"><table className="admin-table is-rows">
+    <thead><tr>{cells.map(column => <th key={column.label} className={column.cls}>{column.label}</th>)}<th className="admin-col-action"><span className="visually-hidden">Détails</span></th></tr></thead>
+    <tbody>{rows.map(row => <tr key={rowKey(row)} className={rowClassName?.(row) || undefined} onClick={event => { if (!event.target.closest('button, a, input, select, label')) onOpen(row); }}>
+      {cells.map(column => <td key={column.label} data-label={column.label} className={column.cls}>{column.render(row)}</td>)}
       <td className="admin-col-action"><DetailsButton label={detailsLabel} onClick={() => onOpen(row)} /></td>
     </tr>)}</tbody>
   </table></div>;

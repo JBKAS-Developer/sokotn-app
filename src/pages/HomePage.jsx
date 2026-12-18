@@ -7,7 +7,7 @@ import {
 import { useApp } from '../app/AppContext.js';
 import { SellerAvatarMark } from '../components/SellerMark.jsx';
 import { ProductGrid, SectionHeading } from '../components/ui.jsx';
-import { InstallBanner } from '../components/InstallApp.jsx';
+import { HomePhoneBanner } from '../components/InstallApp.jsx';
 import { normalizeStorefront, themeColor } from '../features/storefront/storefront.js';
 import { CATEGORIES } from '../../data.js';
 
@@ -76,7 +76,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <InstallBanner />
+      <HomePhoneBanner />
 
       {showStories && <section className="stories-section" aria-label="Stories des boutiques">
         <div className="stories-heading">

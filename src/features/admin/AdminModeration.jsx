@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowRight, faBoxOpen, faCircleCheck, faHourglassHalf, faMoon, faPaperPlane, faShieldHalved, faUsers, faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight, faBoxOpen, faCircleCheck, faHourglassHalf, faMoon, faPaperPlane, faShieldHalved, faUsers, faBan, faBullhorn, faCircleInfo, faLock, faMagnifyingGlass, faRotateLeft, faStar, faStore, faTrash, faUpRightFromSquare, faUser, faUserCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { useApp } from '../../app/AppContext.js';
 import { ORDER_STATUS, formatDate, formatDateTime, formatFc, timeAgo } from './adminConfig.js';
 import { Avatar, DataTable, Facts, FilterChips, Modal, Pager, SectionHeader, StateBlock, rpc, useConfirm, useDebounced, useRpc } from './adminKit.jsx';
@@ -18,7 +18,7 @@ export default function AdminModeration({ section, can, sub, onChange }) {
   if (section === 'commandes') return <OrdersSection can={can} />;
   if (section === 'retours') return <ReturnsSection onChange={onChange} />;
   if (section === 'retraits') return <PayoutsSection can={can} onChange={onChange} />;
-  if (section === 'annonces') return <BroadcastSection />;
+  if (section === 'annonces') return <BroadcastSection prefill={sub} />;
   return null;
 }
 
@@ -113,6 +113,7 @@ function UserModal({ id, can, onClose, onChanged }) {
 
   const kycLabel = { review: 'En cours de vérification', approved: 'Acceptée', rejected: 'Refusée' };
   const footer = <>
+    {can('broadcast.send') && !user.blockedAt && user.email && <button className="button button-ghost" type="button" onClick={() => navigate(`#/admin/annonces/${encodeURIComponent(user.email)}`)}><FontAwesomeIcon icon={faPaperPlane} /> Envoyer une notification</button>}
     {shop && <button className="button button-ghost" type="button" onClick={() => openStore(shop.id)}><FontAwesomeIcon icon={faUpRightFromSquare} /> Vitrine</button>}
     {shop && can('shops.manage') && <button className="button button-outline" type="button" disabled={busy} onClick={toggleShop}><FontAwesomeIcon icon={faStore} /> {shop.isActive ? 'Suspendre la boutique' : 'Réactiver la boutique'}</button>}
     <button className={`button ${user.blockedAt ? 'button-outline' : 'button-danger'}`} type="button" disabled={busy || Boolean(blockHint)} title={blockHint || undefined} onClick={toggleBlock}><FontAwesomeIcon icon={user.blockedAt ? faRotateLeft : faBan} /> {user.blockedAt ? 'Débloquer le compte' : 'Bloquer le compte'}</button>
@@ -548,6 +549,7 @@ function PayoutModal({ item, can, onClose, onDone }) {
 /* ---------------------------- Annonces ---------------------------- */
 const AUDIENCES = [
   { id: 'all', label: 'Tout le monde', hint: 'Tous les comptes actifs', icon: faUsers },
+  { id: 'user', label: 'Une personne précise', hint: 'Rechercher un compte', icon: faUserCheck },
   { id: 'clients', label: 'Clients', hint: 'Comptes acheteurs', icon: faUser },
   { id: 'sellers', label: 'Vendeurs', hint: 'Toutes les boutiques', icon: faStore },
   { id: 'sellers_uncertified', label: 'Vendeurs sans badge', hint: 'Boutiques non certifiées', icon: faStore },
@@ -571,8 +573,53 @@ const QUICK_LINKS = [
 ];
 const audienceOf = id => AUDIENCES.find(item => item.id === id) || { label: id, icon: faUsers };
 
-function BroadcastSection() {
-  const [audience, setAudience] = useState('all');
+// Recherche d'un destinataire unique (nom, e-mail, téléphone ou boutique).
+function RecipientPicker({ person, onPick, initial = '' }) {
+  const [search, setSearch] = useState(initial);
+  const query = useDebounced(search.trim(), 250);
+  const [results, setResults] = useState([]);
+  const [state, setState] = useState('idle');
+  const autoPicked = useRef(false);
+
+  useEffect(() => {
+    if (person || query.length < 2) { setResults([]); setState('idle'); return undefined; }
+    let active = true;
+    setState('loading');
+    rpc('admin_broadcast_find_users', { p_search: query })
+      .then(rows => {
+        if (!active) return;
+        setResults(rows || []); setState('ready');
+        // Arrivée depuis la fiche d'un compte : la personne est choisie automatiquement.
+        if (!autoPicked.current && initial && rows?.length === 1) { autoPicked.current = true; onPick(rows[0]); }
+      })
+      .catch(issue => { if (active) { setResults([]); setState(issue.message); } });
+    return () => { active = false; };
+  }, [query, person, initial, onPick]);
+
+  if (person) return <div className="bc-person">
+    <Avatar src={person.avatar_url} name={person.full_name} size={42} />
+    <span className="bc-person-text"><strong>{person.full_name || 'Sans nom'}</strong><small>{[person.email, person.shop_name].filter(Boolean).join(' · ')}</small></span>
+    <button className="button button-ghost button-sm" type="button" onClick={() => onPick(null)}><FontAwesomeIcon icon={faXmark} /> Changer</button>
+  </div>;
+
+  return <div className="bc-picker">
+    <label className="bc-search"><FontAwesomeIcon icon={faMagnifyingGlass} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Nom, e-mail, téléphone ou boutique" aria-label="Rechercher un destinataire" autoFocus={!initial} /></label>
+    {query.length < 2 ? <p className="bc-picker-hint">Tapez au moins 2 lettres pour trouver la personne.</p>
+      : state === 'loading' ? <p className="bc-picker-hint">Recherche…</p>
+        : state !== 'ready' && state !== 'idle' ? <p className="bc-picker-hint is-error">{state}</p>
+          : !results.length ? <p className="bc-picker-hint">Aucun compte ne correspond à « {query} ».</p>
+            : <div className="bc-results">{results.map(row => <button key={row.id} type="button" onClick={() => onPick(row)}>
+              <Avatar src={row.avatar_url} name={row.full_name} size={34} />
+              <span><strong>{row.full_name || 'Sans nom'}</strong><small>{[row.email, row.shop_name || (row.role === 'vendeur' ? 'Vendeur' : 'Client')].filter(Boolean).join(' · ')}</small></span>
+              <FontAwesomeIcon icon={faArrowRight} />
+            </button>)}</div>}
+  </div>;
+}
+
+function BroadcastSection({ prefill = '' }) {
+  const initialSearch = (() => { try { return decodeURIComponent(prefill || ''); } catch { return ''; } })();
+  const [audience, setAudience] = useState(initialSearch ? 'user' : 'all');
+  const [person, setPerson] = useState(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [link, setLink] = useState('');
@@ -582,23 +629,33 @@ function BroadcastSection() {
   const counts = useRpc('admin_broadcast_audiences', {}, []);
   const history = useRpc('admin_list_broadcasts', { p_limit: 50 }, []);
   const [selected, setSelected] = useState(null);
-  const target = audienceOf(audience);
-  const count = counts.data?.[audience];
+  const single = audience === 'user';
+  const target = single ? { ...audienceOf('user'), label: person?.full_name || 'Une personne précise' } : audienceOf(audience);
+  const count = single ? (person ? 1 : 0) : counts.data?.[audience];
   const sentList = history.data || [];
   const totalReached = sentList.reduce((sum, item) => sum + Number(item.recipients || 0), 0);
   const ready = title.trim().length >= 3 && Boolean(count);
 
   async function send(event) {
     event.preventDefault();
-    const ok = await confirm({
+    const ok = await confirm(single ? {
+      title: `Envoyer à ${person.full_name || person.email} ?`,
+      message: 'Seule cette personne recevra la notification, dans l’application et sur son téléphone si elle les a activées. Cet envoi ne peut pas être annulé.',
+      confirmLabel: 'Envoyer'
+    } : {
       title: `Envoyer à « ${target.label} » ?`,
       message: `${count ?? '?'} personne${count > 1 ? 's' : ''} recevr${count > 1 ? 'ont' : 'a'} une notification dans l’application. Cet envoi ne peut pas être annulé.`,
       confirmLabel: 'Envoyer'
     });
     if (ok === null) return;
     await run(async () => {
-      const result = await rpc('admin_broadcast', { p_audience: audience, p_title: title, p_body: body, p_link: link.trim(), p_email: false });
-      setNotice(`Annonce envoyée à ${result.recipients} personne${result.recipients > 1 ? 's' : ''}.`);
+      if (single) {
+        const result = await rpc('admin_broadcast_user', { p_user: person.id, p_title: title, p_body: body, p_link: link.trim() });
+        setNotice(`Notification envoyée à ${result.name}.`);
+      } else {
+        const result = await rpc('admin_broadcast', { p_audience: audience, p_title: title, p_body: body, p_link: link.trim(), p_email: false });
+        setNotice(`Annonce envoyée à ${result.recipients} personne${result.recipients > 1 ? 's' : ''}.`);
+      }
       setTitle(''); setBody(''); setLink('');
       void history.reload();
     });
@@ -606,7 +663,7 @@ function BroadcastSection() {
 
   return <>
     {dialog}
-    <SectionHeader title="Annonces" description="Envoyez une notification à toute la communauté ou à un groupe précis. Elle apparaît dans l’application et sur le téléphone de ceux qui ont activé les notifications." />
+    <SectionHeader title="Annonces" description="Envoyez une notification à toute la communauté, à un groupe ou à une seule personne. Elle apparaît dans l’application et sur le téléphone de ceux qui ont activé les notifications." />
     <div className="bc-stats">
       <div><span><FontAwesomeIcon icon={faBullhorn} /></span><p><strong>{sentList.length}</strong><small>Annonce{sentList.length > 1 ? 's' : ''} envoyée{sentList.length > 1 ? 's' : ''}</small></p></div>
       <div><span><FontAwesomeIcon icon={faUsers} /></span><p><strong>{counts.data?.all ?? '…'}</strong><small>Comptes joignables</small></p></div>
@@ -616,15 +673,16 @@ function BroadcastSection() {
     <div className="bc-layout">
       <form className="bc-composer" onSubmit={send}>
         <section className="bc-step">
-          <header><b>1</b><div><h3>À qui ?</h3><p>Choisissez le groupe qui recevra l’annonce.</p></div></header>
+          <header><b>1</b><div><h3>À qui ?</h3><p>Choisissez un groupe ou une personne précise.</p></div></header>
           <div className="bc-audiences" role="radiogroup" aria-label="Destinataires">
             {AUDIENCES.map(item => <label key={item.id} className={audience === item.id ? 'is-active' : ''}>
               <input type="radio" name="audience" checked={audience === item.id} onChange={() => setAudience(item.id)} />
               <span className="bc-audience-icon"><FontAwesomeIcon icon={item.icon} /></span>
               <span className="bc-audience-text"><strong>{item.label}</strong><small>{item.hint}</small></span>
-              <b>{counts.data ? counts.data[item.id] ?? 0 : '…'}</b>
+              {item.id === 'user' ? <b className="bc-audience-one">1</b> : <b>{counts.data ? counts.data[item.id] ?? 0 : '…'}</b>}
             </label>)}
           </div>
+          {single && <RecipientPicker person={person} onPick={setPerson} initial={initialSearch} />}
         </section>
 
         <section className="bc-step">
@@ -640,7 +698,7 @@ function BroadcastSection() {
         </section>
 
         <footer className="bc-send">
-          <div><span className="bc-send-icon"><FontAwesomeIcon icon={target.icon} /></span><p><strong>{target.label}</strong><small>{count != null ? `${count} destinataire${count > 1 ? 's' : ''}` : 'Calcul…'}{count === 0 ? ' · personne dans ce groupe' : ''}</small></p></div>
+          <div><span className="bc-send-icon"><FontAwesomeIcon icon={target.icon} /></span><p><strong>{target.label}</strong><small>{single ? (person ? person.email || 'Destinataire choisi' : 'Choisissez la personne') : <>{count != null ? `${count} destinataire${count > 1 ? 's' : ''}` : 'Calcul…'}{count === 0 ? ' · personne dans ce groupe' : ''}</>}</small></p></div>
           <button className="button button-primary" type="submit" disabled={busy || !ready}><FontAwesomeIcon icon={faPaperPlane} /> {busy ? 'Envoi…' : 'Envoyer l’annonce'}</button>
         </footer>
       </form>
@@ -666,14 +724,14 @@ function BroadcastSection() {
     <div className="bc-history-head"><h3>Historique</h3><small>{sentList.length ? `${sentList.length} annonce${sentList.length > 1 ? 's' : ''}` : ''}</small></div>
     <StateBlock loading={history.loading && !history.data} error={history.error} empty={!history.loading && !history.error && !sentList.length} emptyText="Aucune annonce pour le moment. La première apparaîtra ici." onRetry={history.reload} />
     {sentList.length > 0 && <div className="bc-history">{sentList.map(item => {
-      const who = audienceOf(item.audience);
+      const who = item.audience === 'user' ? { ...audienceOf('user'), label: item.target_name || 'Une personne' } : audienceOf(item.audience);
       return <button type="button" key={item.id} className="bc-history-item" onClick={() => setSelected(item)}>
         <span className="bc-audience-icon"><FontAwesomeIcon icon={faBullhorn} /></span>
         <span className="bc-history-text"><strong>{item.title}</strong><small>{item.body || 'Sans message'}</small></span>
         <span className="bc-history-meta"><span className="bc-pill"><FontAwesomeIcon icon={who.icon} /> {who.label}</span><small>{item.recipients} destinataire{item.recipients > 1 ? 's' : ''} · {formatDate(item.created_at)}</small></span>
       </button>;
     })}</div>}
-    {selected && <Modal title={selected.title} subtitle={`${audienceOf(selected.audience).label} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
+    {selected && <Modal title={selected.title} subtitle={`${selected.audience === 'user' ? `À ${selected.target_name || 'une personne'}` : audienceOf(selected.audience).label} · ${formatDateTime(selected.created_at)}`} onClose={() => setSelected(null)}>
       <Facts items={[
         ['Envoyée par', selected.author_name || '—'],
         ['Destinataires', String(selected.recipients)],

@@ -32,9 +32,12 @@ self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     icon: '/sokotn-icon-192.png',
-    badge: '/sokotn-icon-192.png',
+    badge: '/sokotn-badge.png',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
+    vibrate: [180, 80, 180],
+    timestamp: Date.now(),
+    requireInteraction: false,
     data: { url: data.url || '/' }
   }));
 });

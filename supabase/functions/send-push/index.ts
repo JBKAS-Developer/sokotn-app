@@ -106,7 +106,8 @@ Deno.serve(async request => {
       await webpush.sendNotification(
         { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
         JSON.stringify({ title: payload.title, body: payload.body, url: payload.url, tag: payload.tag }),
-        { TTL: 60 * 60 * 24 }
+        // urgency « high » : livrée tout de suite, même téléphone verrouillé ou en veille (mode Doze d'Android).
+        { TTL: 60 * 60 * 24, urgency: 'high' }
       );
       sent += 1;
     } catch (error) {

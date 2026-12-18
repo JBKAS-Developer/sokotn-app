@@ -319,15 +319,43 @@ check('nouveau tarif appliqué aux nouvelles commandes seulement', Number((await
 await as(seller, `update public.shops set delivery_zones = '[{"name":"Himbi","fee_fc":9000}]' where id = $1`, [shop]).catch(() => {});
 check('zones de livraison désactivées', (await q(`select delivery_zones from public.shops where id = $1`, [shop]))[0].delivery_zones.length === 0);
 
-// ===== Vérifications clés (le script échoue si l'une d'elles ne passe pas) =====
-console.log('--- vérifications ---');
-check('purge : seuls les 3 comptes conservés restent', purgedEmails === 'jeanbaptistekasalya@gmail.com, kabobemulumba@gmail.com, palukunzadi@gmail.com', purgedEmails);
 const order1 = (await q(`select status, payment_status, delivery_confirmed_by from public.orders where id = $1`, [o1]))[0];
 check('livraison confirmée par code → livrée et payée', order1.status === 'delivered' && order1.payment_status === 'paid' && order1.delivery_confirmed_by === 'code', JSON.stringify(order1));
 const dec1 = (await q(`select status, resolution, refund_amount_fc::numeric r from public.order_returns where id = $1`, [d1]))[0];
 check('arbitrage : remboursement partiel de 400 FC', dec1.status === 'resolved' && dec1.resolution === 'partial_refund' && Number(dec1.r) === 400, JSON.stringify(dec1));
 const shopNow = (await q(`select certification_status from public.shops where id = $1`, [shop]))[0];
 check('badge retiré après 2 litiges perdus', shopNow.certification_status === 'none', JSON.stringify(shopNow));
+
+// ===== Annonce à une personne précise =====
+const foundUsers = await as(owner, `select id, full_name from public.admin_broadcast_find_users('Acheteur')`);
+check('recherche du destinataire', foundUsers.some(r => r.id === buyer), JSON.stringify(foundUsers));
+await expectFail('client cherche des destinataires', () => as(buyer, `select * from public.admin_broadcast_find_users('Vendeur')`));
+await expectFail('client envoie une annonce à une personne', () => as(buyer, `select public.admin_broadcast_user($1, 'Promo', 'x')`, [seller]));
+const beforeOne = (await q(`select count(*)::int n from public.notifications where kind = 'announcement' and user_id = $1`, [buyer]))[0].n;
+const otherBefore = (await q(`select count(*)::int n from public.notifications where kind = 'announcement' and user_id = $1`, [seller]))[0].n;
+const one = (await as(owner, `select public.admin_broadcast_user($1, 'Votre commande', 'Bonjour, un message pour vous.', '#/compte') r`, [buyer]))[0].r;
+check('annonce personnelle : 1 destinataire', one.recipients === 1, JSON.stringify(one));
+check('annonce personnelle : reçue par la personne seulement',
+  (await q(`select count(*)::int n from public.notifications where kind = 'announcement' and user_id = $1`, [buyer]))[0].n === beforeOne + 1
+  && (await q(`select count(*)::int n from public.notifications where kind = 'announcement' and user_id = $1`, [seller]))[0].n === otherBefore);
+const hist = (await as(owner, `select audience, target_name from public.admin_list_broadcasts(5)`))[0];
+check('historique : annonce personnelle avec le nom', hist.audience === 'user' && hist.target_name === 'Acheteur Goma', JSON.stringify(hist));
+
+// ===== Remise à zéro des ventes (partie 2 de la migration 20261227) =====
+const stockBefore = Number((await q(`select stock from public.products where id = $1`, [prod]))[0].stock);
+const soldQty = Number((await q(`select coalesce(sum(quantity), 0)::int n from public.order_items where product_id = $1`, [prod]))[0].n);
+const resetSql = fs.readFileSync(path.join(dir, '20261227100000_broadcast_user_reset_sales.sql'), 'utf8').split('stories et messages sont conservés.')[1];
+await db.exec(resetSql);
+const left = (await q(`select (select count(*) from public.orders)::int o, (select count(*) from public.order_items)::int i, (select count(*) from public.order_returns)::int r, (select count(*) from public.product_reviews)::int v, (select count(*) from public.seller_payout_requests)::int p, (select count(*) from public.notifications where kind in ('order','return','payout','review'))::int n`))[0];
+check('remise à zéro : plus aucune vente, litige, avis ni retrait', Object.values(left).every(v => v === 0), JSON.stringify(left));
+check('remise à zéro : stock rendu', Number((await q(`select stock from public.products where id = $1`, [prod]))[0].stock) === stockBefore + soldQty);
+check('remise à zéro : comptes et boutiques conservés', (await q(`select count(*)::int n from public.shops where id = $1`, [shop]))[0].n === 1);
+const dashZero = (await as(owner, `select public.admin_dashboard('all') d`))[0].d;
+check('remise à zéro : tableau de bord à 0', Number(dashZero.orders) === 0 && Number(dashZero.revenue) === 0, JSON.stringify({ o: dashZero.orders, r: dashZero.revenue }));
+
+// ===== Vérifications clés (le script échoue si l'une d'elles ne passe pas) =====
+console.log('--- vérifications ---');
+check('purge : seuls les 3 comptes conservés restent', purgedEmails === 'jeanbaptistekasalya@gmail.com, kabobemulumba@gmail.com, palukunzadi@gmail.com', purgedEmails);
 check('annonce : notification « announcement » créée', (await q(`select count(*)::int n from public.notifications where kind = 'announcement'`))[0].n > 0);
 const strayAdmin = await q(`select title, details->>'eventType' t, created_at from public.notifications where kind = 'admin' and details ? 'eventType' and not public.admin_event_notifies(details->>'eventType')`);
 check('notifications admin : aucun événement non prévu', strayAdmin.length === 0, JSON.stringify(strayAdmin.slice(0, 3)));

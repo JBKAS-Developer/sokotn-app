@@ -868,3 +868,5 @@ button.payment-option { width: 100%; font: inherit; color: inherit; text-align: 
 @media (min-width: 760px) { .install-guide-backdrop { place-items: center; } }
 .install-guide { box-sizing: border-box; }
 .install-guide li p { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.push-banner-icon { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 12px; color: #fff; background: var(--brand); font-size: 18px; box-shadow: 0 6px 14px rgb(220 38 38 / 25%); }
+.notif-page .push-banner { margin: 0 0 14px; }
