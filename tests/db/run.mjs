@@ -66,6 +66,15 @@ const owner = globalThis.keepIds[0]; void mkUser;
 const __unused = ('JeanBaptisteKasalya@gmail.com', { full_name: 'Propriétaire', role: 'client' });
 const seller = await mkUser('vendeur@test.cd', { full_name: 'Vendeur', role: 'vendeur', shop_name: 'Boutique Test', phone: '+243990000000', location: 'Goma', shop_category: 'clothes' });
 const client = await mkUser('client@test.cd', { full_name: 'Client', role: 'client' });
+const conversionClient = await mkUser('conversion@test.cd', { full_name: 'Client Converti', role: 'client' });
+const conversion = await as(conversionClient, `select public.convert_client_to_seller($1, $2, $3, $4, $5, $6, $7, $8) r`,
+  ['Boutique Cliente', '+243991234567', 'Goma', 'Himbi, avenue Test', 'clothes', 'Articles pour la maison', 'Livraison', 'RCCM-TEST']);
+check('conversion client → vendeur', conversion[0].r?.shop_id && (await q(`select role from public.profiles where id = $1`, [conversionClient]))[0].role === 'vendeur',
+  'le profil ou la boutique n’a pas été créé');
+check('boutique créée après conversion', (await q(`select name, phone, category_id from public.shops where owner_id = $1`, [conversionClient]))[0]?.name === 'Boutique Cliente',
+  'la boutique cliente est absente');
+await expectFail('double conversion', () => as(conversionClient, `select public.convert_client_to_seller($1, $2, $3, $4, $5)`,
+  ['Boutique Bis', '+243991234568', 'Goma', 'Himbi', 'clothes']));
 console.log('profils', await q(`select full_name, role from public.profiles order by created_at`));
 console.log('membres', await q(`select user_id = $1 as is_owner, role_id from public.admin_members`, [owner]));
 console.log('admin_me owner', (await as(owner, 'select public.admin_me() as me'))[0].me);

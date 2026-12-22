@@ -17,12 +17,6 @@ function text(value: unknown, maxLength: number) {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
 
-async function hashIp(ip: string, secret: string) {
-  const bytes = new TextEncoder().encode(`${secret}:${ip}`);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (request.method !== 'POST') return json({ success: false, error: 'Méthode non autorisée.' }, 405);
@@ -61,21 +55,6 @@ Deno.serve(async request => {
     const supabase = createClient(supabaseUrl, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     });
-    const forwardedFor = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
-    const clientIp = request.headers.get('cf-connecting-ip') || forwardedFor || 'unknown';
-    const ipHash = await hashIp(clientIp, serviceKey);
-    const hourWindow = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000).toISOString();
-    const { data: allowed, error: rateError } = await supabase.rpc('consume_seller_signup_rate_limit', {
-      p_ip_hash: ipHash,
-      p_window_started_at: hourWindow,
-      p_max_attempts: 5
-    });
-    if (rateError) {
-      console.error('La limite de création vendeur est indisponible.', rateError);
-      return json({ success: false, error: 'La création de compte est temporairement indisponible. Réessayez plus tard.' }, 503);
-    }
-    if (!allowed) return json({ success: false, error: 'Trop de tentatives depuis cet accès. Réessayez dans un moment.' }, 429);
-
     const { error } = await supabase.auth.admin.createUser({
       email,
       password,

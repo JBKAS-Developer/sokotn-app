@@ -1795,9 +1795,22 @@ function App() {
     let result;
     setAccountSubmitting(true);
     try {
-      result = registering
-        ? await supabase.auth.signUp({ email, password, options: { data: metadata } })
-        : await supabase.auth.signInWithPassword({ email, password });
+      if (registering && accountType === 'vendeur') {
+        const { data: sellerResult, error: sellerError } = await supabase.functions.invoke('seller-signup', {
+          body: { email, password, metadata }
+        });
+        if (sellerError || !sellerResult?.success) {
+          const message = sellerResult?.error || sellerError?.message || 'Le compte vendeur n’a pas pu être créé.';
+          setAccountSubmitting(false);
+          setNotice(message);
+          return;
+        }
+        result = await supabase.auth.signInWithPassword({ email, password });
+      } else {
+        result = registering
+          ? await supabase.auth.signUp({ email, password, options: { data: metadata } })
+          : await supabase.auth.signInWithPassword({ email, password });
+      }
     } catch (error) {
       if (requestEpoch !== authRequestEpoch.current) return;
       console.error('Erreur réseau pendant l’authentification Supabase.', error);

@@ -4,7 +4,7 @@ import { friendlyDate } from '../lib/dates.js';
 import { faMotorcycle, faStarHalfStroke, faArrowLeft, faArrowRight, faBell, faBoxOpen, faCamera, faChartLine, faCheck, faChevronRight, faCircleCheck, faClipboardList, faCommentDots, faEnvelope, faGear, faHeadset, faHeart, faIdCard, faLocationDot, faPen, faPercent, faPhone, faPlus, faRightFromBracket, faRotateLeft, faShieldHalved, faStore, faTrash, faTriangleExclamation, faUser, faWallet } from '@fortawesome/free-solid-svg-icons';
 import { disablePush, enablePush, getPushState, isPushSupported } from '../lib/push.js';
 import { supabase } from '../lib/supabase.js';
-import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, imageSource, money, normalizeDrcPhone, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
+import { MENU_CATEGORIES, ORDER_STATUS_LABELS, PasswordField, fetchUserProfile, imageSource, money, normalizeDrcPhone, productImageSource, submitCertification, unsplash } from '../app/shared.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { CURRENCY_MODES, DEFAULT_RATE } from '../lib/currency.js';
 import { CATEGORIES } from '../../data.js';
@@ -49,7 +49,8 @@ export function AccountPage() {
     addresses: 'Mes adresses',
     wallets: 'Coordonnées Mobile Money',
     settings: 'Paramètres',
-    support: 'Aide & service client'
+    support: 'Aide & service client',
+    convert: 'Ouvrir une boutique'
   };
   const sellerNavigation = [
     { id: 'overview', label: 'Tableau de bord', icon: faChartLine },
@@ -105,6 +106,55 @@ export function AccountPage() {
       setNotice(error.message || 'La modification du mot de passe a échoué.');
     } finally {
       setSettingsSaving(false);
+    }
+  };
+  const submitSellerConversion = async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const shopName = String(form.get('shopName') || '').trim();
+    const shopPhone = normalizeDrcPhone(form.get('shopPhone') || profile.phone);
+    const shopLocation = String(form.get('shopLocation') || '').trim() || 'Goma';
+    const shopAddress = String(form.get('shopAddress') || '').trim();
+    const shopCategory = String(form.get('shopCategory') || '').trim();
+    if (!shopName || !shopPhone || !shopCategory) {
+      setNotice(!shopName
+        ? 'Saisissez le nom de votre boutique.'
+        : !shopPhone
+          ? 'Entrez un numéro de téléphone valide pour la boutique.'
+          : 'Choisissez la catégorie principale de votre boutique.');
+      return;
+    }
+    if (!supabase) {
+      setNotice('Connectez-vous pour ouvrir une boutique.');
+      return;
+    }
+    setProfileSyncStatus('saving');
+    try {
+      const { data, error } = await supabase.rpc('convert_client_to_seller', {
+        p_shop_name: shopName,
+        p_shop_phone: shopPhone,
+        p_shop_location: shopLocation,
+        p_shop_address: shopAddress,
+        p_shop_category: shopCategory,
+        p_shop_description: String(form.get('shopDescription') || '').trim(),
+        p_shop_services: String(form.get('shopServices') || '').trim(),
+        p_shop_business_id: String(form.get('shopBusinessId') || '').trim()
+      });
+      if (error) throw error;
+      if (!data?.shop_id) throw new Error('La conversion n’a pas créé de boutique.');
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw userError || new Error('Votre session n’est plus disponible.');
+      const converted = await fetchUserProfile(userData.user);
+      setProfile(converted);
+      setCertification(converted.sellerStatus);
+      setAccountView('seller');
+      setSellerView('overview');
+      setProfileSyncStatus('saved');
+      setNotice('Votre compte est maintenant vendeur. Votre boutique est prête.');
+    } catch (error) {
+      console.error('Impossible de convertir le compte en vendeur.', error);
+      setProfileSyncStatus('error');
+      setNotice(error.message || 'La conversion en compte vendeur a échoué.');
     }
   };
   const submitProfileForm = async event => {
@@ -236,6 +286,11 @@ export function AccountPage() {
           <div className="button-row"><button className="button button-primary" type="button" onClick={() => navigate('#/admin')}>Ouvrir l’administration<FontAwesomeIcon icon={faArrowRight} /></button></div>
         </section>}
         {profile.type === 'client' && profile.authProvider === 'google' && !profile.phone && <div className="inline-alert is-info" role="status"><FontAwesomeIcon icon={faPhone} /><p>Ajoutez votre numéro de téléphone pour faciliter vos livraisons.</p><button className="link-button" type="button" onClick={() => openProfileEditor('home')}>Ajouter</button></div>}
+        {profile.type === 'client' && <section className="card seller-teaser">
+          <span className="seller-teaser-logo"><FontAwesomeIcon icon={faStore} /></span>
+          <div><p className="eyebrow">Devenir vendeur</p><h2>Ouvrez votre boutique sur SokoTN</h2><p>Conservez votre compte, vos commandes et vos favoris, puis commencez à vendre.</p></div>
+          <div className="button-row"><button className="button button-primary" type="button" onClick={() => setAccountView('convert')}>Passer en compte vendeur<FontAwesomeIcon icon={faArrowRight} /></button></div>
+        </section>}
         {isSeller && <section className="card seller-teaser">
           <span className="seller-teaser-logo">{profile.profilePhoto || profile.shopLogo ? <img src={profile.profilePhoto || profile.shopLogo} alt="" /> : <FontAwesomeIcon icon={faStore} />}</span>
           <div><p className="eyebrow">Espace vendeur</p><h2>{profile.shopName || 'Ma boutique'}</h2><p>{sellerProducts.length} produit{sellerProducts.length > 1 ? 's' : ''} · {pendingSellerOrders.length} commande{pendingSellerOrders.length > 1 ? 's' : ''} à traiter · {certificationLabel}</p></div>
@@ -294,6 +349,25 @@ export function AccountPage() {
         </section>
         <div className="settings-footer"><button className="button button-outline danger-text" type="button" onClick={signOutAccount}><FontAwesomeIcon icon={faRightFromBracket} /> Se déconnecter</button></div>
       </div>}
+
+      {accountView === 'convert' && profile.type === 'client' && <form className="card profile-form" onSubmit={submitSellerConversion}>
+        <div className="auth-section-title"><span><FontAwesomeIcon icon={faStore} /></span><div><strong>Informations de la boutique</strong><small>Votre compte client reste actif : commandes, favoris et messages sont conservés.</small></div></div>
+        <div className="form-grid">
+          <label>Nom de la boutique<input name="shopName" required placeholder="Ex. Boutique du Centre" /></label>
+          <label>Téléphone de la boutique<input name="shopPhone" type="tel" required defaultValue={profile.phone || ''} placeholder="+243 812 345 678" /></label>
+          <label>Ville<input name="shopLocation" defaultValue="Goma" /></label>
+          <label>Adresse de la boutique<input name="shopAddress" defaultValue={profile.homeAddress || ''} placeholder="Avenue, numéro, repère" /></label>
+          <label>Catégorie principale<select name="shopCategory" required defaultValue=""><option value="" disabled>Choisir une catégorie</option>{MENU_CATEGORIES.map(category => <option key={category.id} value={category.shopCategoryId}>{category.label}</option>)}</select></label>
+          <label>Numéro d’entreprise<input name="shopBusinessId" placeholder="RCCM, patente ou autre identifiant (facultatif)" /></label>
+          <label className="form-span">Présentation<textarea name="shopDescription" rows="3" placeholder="Ce que vous vendez, depuis quand, ce qui vous distingue…" /></label>
+          <label className="form-span">Services proposés<textarea name="shopServices" rows="2" placeholder="Séparés par des virgules : livraison, réparation, conseil…" /></label>
+        </div>
+        {profileSyncStatus === 'error' && <p className="inline-alert" role="alert"><FontAwesomeIcon icon={faTriangleExclamation} /> {profileSyncError || 'La conversion n’a pas pu être enregistrée.'}</p>}
+        <div className="form-actions">
+          <button className="button button-outline" type="button" onClick={() => setAccountView('home')}>Annuler</button>
+          <button className="button button-primary" type="submit" disabled={profileSyncStatus === 'saving'}>{profileSyncStatus === 'saving' ? 'Conversion…' : 'Créer ma boutique'}</button>
+        </div>
+      </form>}
 
       {(accountView === 'profile' || accountView === 'shop') && <form className="card profile-form" onSubmit={submitProfileForm}>
         {accountView === 'profile' && isSeller && <ProfileCover />}
