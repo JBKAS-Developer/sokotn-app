@@ -129,6 +129,7 @@ export function AccountPage() {
       return;
     }
     setProfileSyncStatus('saving');
+    setProfileSyncError('');
     try {
       const { data, error } = await supabase.rpc('convert_client_to_seller', {
         p_shop_name: shopName,
@@ -153,8 +154,12 @@ export function AccountPage() {
       setNotice('Votre compte est maintenant vendeur. Votre boutique est prête.');
     } catch (error) {
       console.error('Impossible de convertir le compte en vendeur.', error);
+      const message = error?.code === 'PGRST202' || /convert_client_to_seller.*schema cache|schema cache.*convert_client_to_seller/i.test(error?.message || '')
+        ? 'L’ouverture de boutique n’est pas encore activée sur le serveur. La mise à jour de la base doit être appliquée avant de réessayer.'
+        : error.message || 'La conversion en compte vendeur a échoué.';
       setProfileSyncStatus('error');
-      setNotice(error.message || 'La conversion en compte vendeur a échoué.');
+      setProfileSyncError(message);
+      setNotice(message);
     }
   };
   const submitProfileForm = async event => {

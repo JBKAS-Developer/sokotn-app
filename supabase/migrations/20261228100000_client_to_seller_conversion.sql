@@ -100,3 +100,5 @@ $$;
 
 revoke execute on function public.convert_client_to_seller(text, text, text, text, text, text, text, text) from public, anon;
 grant execute on function public.convert_client_to_seller(text, text, text, text, text, text, text, text) to authenticated;
+
+notify pgrst, 'reload schema';
